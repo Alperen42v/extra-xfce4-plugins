@@ -1,0 +1,181 @@
+# Japanese translation of xfce4-kdeconnect-plugin.
+# This file is distributed under the same license as the xfce4-kdeconnect-plugin package.
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-kdeconnect-plugin\n"
+"Report-Msgid-Bugs-To: https://github.com/Alperen42v/extra-xfce4-plugins/issues\n"
+"POT-Creation-Date: 2026-11-29 15:40+0000\n"
+"PO-Revision-Date: 2026-11-29 15:40+0000\n"
+"Last-Translator: Alperen42v\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: panel-plugin/plugin.c:119
+msgid "The clipboard is empty."
+msgstr "クリップボードが空です。"
+
+#: panel-plugin/plugin.c:165
+#, c-format
+msgid "Send Text or URL to %s"
+msgstr "%s にテキストまたは URL を送信"
+
+#: panel-plugin/plugin.c:170
+msgid "_Cancel"
+msgstr "キャンセル(_C)"
+
+#: panel-plugin/plugin.c:171 panel-plugin/share-window.c:181
+msgid "_Send"
+msgstr "送信(_S)"
+
+#: panel-plugin/plugin.c:181
+msgid "Text or link to send:"
+msgstr "送信するテキストまたはリンク:"
+
+#: panel-plugin/plugin.c:279
+msgid "Battery: unknown"
+msgstr "バッテリー: 不明"
+
+#: panel-plugin/plugin.c:281
+#, c-format
+msgid "Battery: %d%% (charging)"
+msgstr "バッテリー: %d%% (充電中)"
+
+#: panel-plugin/plugin.c:283
+#, c-format
+msgid "Battery: %d%% (low)"
+msgstr "バッテリー: %d%% (低下)"
+
+#: panel-plugin/plugin.c:284
+#, c-format
+msgid "Battery: %d%%"
+msgstr "バッテリー: %d%%"
+
+#: panel-plugin/plugin.c:299
+msgid "No connected device"
+msgstr "接続中のデバイスがありません"
+
+#: panel-plugin/plugin.c:300 panel-plugin/plugin.c:513
+msgid "KDE Connect is not running"
+msgstr "KDE Connect が起動していません"
+
+#: panel-plugin/plugin.c:331
+msgid "No items enabled (see Properties)"
+msgstr "有効な項目がありません (「プロパティ」を参照)"
+
+#: panel-plugin/plugin.c:512
+msgid "No KDE Connect device connected"
+msgstr "接続中の KDE Connect デバイスがありません"
+
+#: panel-plugin/kdc-client.c:608
+msgid "Could not compress the folder (bsdtar failed)."
+msgstr "フォルダーを圧縮できませんでした (bsdtar が失敗しました)。"
+
+#: panel-plugin/kdc-client.c:626
+msgid "Could not create a temporary folder for compression."
+msgstr "圧縮用の一時フォルダーを作成できませんでした。"
+
+#: panel-plugin/kdc-client.c:645
+#, c-format
+msgid "Cannot compress the folder (is bsdtar installed?): %s"
+msgstr "フォルダーを圧縮できません (bsdtar はインストールされていますか?): %s"
+
+#: panel-plugin/share-window.c:131
+#, c-format
+msgid "Send to %s"
+msgstr "%s に送信"
+
+#. TRANSLATORS: "Send" is the label of the "_Send" button below.
+#: panel-plugin/share-window.c:144
+#, c-format
+msgid ""
+"Drag the files or folders you want to send to %s into the box below, then "
+"press Send."
+msgstr "%s に送信するファイルまたはフォルダーを下のボックスにドラッグし、「送信」を押してください。"
+
+#: panel-plugin/share-window.c:160
+msgid "Drag files or folders here"
+msgstr "ここにファイルまたはフォルダーをドラッグ"
+
+#: panel-plugin/share-window.c:180
+msgid "_Clear"
+msgstr "クリア(_R)"
+
+#: panel-plugin/preferences.c:17
+msgid "Send Clipboard"
+msgstr "クリップボードを送信"
+
+#: panel-plugin/preferences.c:18
+msgid "Send Files or Folders…"
+msgstr "ファイルまたはフォルダーを送信…"
+
+#: panel-plugin/preferences.c:19
+msgid "Send Text or URL…"
+msgstr "テキストまたは URL を送信…"
+
+#: panel-plugin/preferences.c:20
+msgid "Send Ping"
+msgstr "Ping を送信"
+
+#: panel-plugin/preferences.c:21
+msgid "Find My Phone"
+msgstr "スマートフォンを探す"
+
+#: panel-plugin/preferences.c:251
+msgid "Show device name"
+msgstr "デバイス名を表示"
+
+#: panel-plugin/preferences.c:254
+msgid "Show battery percentage"
+msgstr "バッテリー残量を表示"
+
+#: panel-plugin/preferences.c:260
+msgid "Show ⚡ while charging"
+msgstr "充電中に ⚡ を表示"
+
+#: panel-plugin/preferences.c:267
+msgid "Low battery threshold (%)"
+msgstr "バッテリー低下のしきい値 (%)"
+
+#: panel-plugin/preferences.c:271
+msgid "Shown in red while the device is not charging. 0 turns it off."
+msgstr "デバイスが充電中でない間、赤色で表示されます。0 にすると無効になります。"
+
+#: panel-plugin/preferences.c:289
+msgid "Left click"
+msgstr "左クリック"
+
+#: panel-plugin/preferences.c:292
+msgid "Open the menu"
+msgstr "メニューを開く"
+
+#: panel-plugin/preferences.c:302
+msgid "Middle click always opens the menu."
+msgstr "中クリックでは常にメニューが開きます。"
+
+#: panel-plugin/preferences.c:304
+msgid "Items in the menu"
+msgstr "メニューの項目"
+
+#: panel-plugin/preferences.c:327
+msgid "My KDE Connect Preferences"
+msgstr "My KDE Connect の設定"
+
+#: panel-plugin/preferences.c:328
+msgid "_Close"
+msgstr "閉じる(_C)"
+
+#: panel-plugin/preferences.c:339
+msgid "Panel button"
+msgstr "パネルボタン"
+
+#: panel-plugin/preferences.c:340
+msgid "Actions"
+msgstr "アクション"
+
+#: panel-plugin/preferences.c:345
+msgid "Licensed under the GNU General Public License v3.0 (GPL-3.0)."
+msgstr "GNU 一般公衆利用許諾契約書バージョン 3.0 (GPL-3.0) の下でライセンスされています。"

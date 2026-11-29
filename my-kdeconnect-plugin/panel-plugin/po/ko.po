@@ -1,0 +1,181 @@
+# Korean translation of xfce4-kdeconnect-plugin.
+# This file is distributed under the same license as the xfce4-kdeconnect-plugin package.
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-kdeconnect-plugin\n"
+"Report-Msgid-Bugs-To: https://github.com/Alperen42v/extra-xfce4-plugins/issues\n"
+"POT-Creation-Date: 2026-11-29 15:40+0000\n"
+"PO-Revision-Date: 2026-11-29 15:40+0000\n"
+"Last-Translator: Alperen42v\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: panel-plugin/plugin.c:119
+msgid "The clipboard is empty."
+msgstr "클립보드가 비어 있습니다."
+
+#: panel-plugin/plugin.c:165
+#, c-format
+msgid "Send Text or URL to %s"
+msgstr "%s(으)로 텍스트 또는 URL 보내기"
+
+#: panel-plugin/plugin.c:170
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+#: panel-plugin/plugin.c:171 panel-plugin/share-window.c:181
+msgid "_Send"
+msgstr "보내기(_S)"
+
+#: panel-plugin/plugin.c:181
+msgid "Text or link to send:"
+msgstr "보낼 텍스트 또는 링크:"
+
+#: panel-plugin/plugin.c:279
+msgid "Battery: unknown"
+msgstr "배터리: 알 수 없음"
+
+#: panel-plugin/plugin.c:281
+#, c-format
+msgid "Battery: %d%% (charging)"
+msgstr "배터리: %d%% (충전 중)"
+
+#: panel-plugin/plugin.c:283
+#, c-format
+msgid "Battery: %d%% (low)"
+msgstr "배터리: %d%% (낮음)"
+
+#: panel-plugin/plugin.c:284
+#, c-format
+msgid "Battery: %d%%"
+msgstr "배터리: %d%%"
+
+#: panel-plugin/plugin.c:299
+msgid "No connected device"
+msgstr "연결된 장치 없음"
+
+#: panel-plugin/plugin.c:300 panel-plugin/plugin.c:513
+msgid "KDE Connect is not running"
+msgstr "KDE Connect가 실행 중이 아닙니다"
+
+#: panel-plugin/plugin.c:331
+msgid "No items enabled (see Properties)"
+msgstr "활성화된 항목이 없습니다(속성 참조)"
+
+#: panel-plugin/plugin.c:512
+msgid "No KDE Connect device connected"
+msgstr "연결된 KDE Connect 장치 없음"
+
+#: panel-plugin/kdc-client.c:608
+msgid "Could not compress the folder (bsdtar failed)."
+msgstr "폴더를 압축할 수 없습니다(bsdtar 실패)."
+
+#: panel-plugin/kdc-client.c:626
+msgid "Could not create a temporary folder for compression."
+msgstr "압축을 위한 임시 폴더를 만들 수 없습니다."
+
+#: panel-plugin/kdc-client.c:645
+#, c-format
+msgid "Cannot compress the folder (is bsdtar installed?): %s"
+msgstr "폴더를 압축할 수 없습니다(bsdtar가 설치되어 있나요?): %s"
+
+#: panel-plugin/share-window.c:131
+#, c-format
+msgid "Send to %s"
+msgstr "%s(으)로 보내기"
+
+#. TRANSLATORS: "Send" is the label of the "_Send" button below.
+#: panel-plugin/share-window.c:144
+#, c-format
+msgid ""
+"Drag the files or folders you want to send to %s into the box below, then "
+"press Send."
+msgstr "%s(으)로 보낼 파일이나 폴더를 아래 상자로 끌어다 놓은 다음 보내기를 누르세요."
+
+#: panel-plugin/share-window.c:160
+msgid "Drag files or folders here"
+msgstr "파일이나 폴더를 여기로 끌어다 놓으세요"
+
+#: panel-plugin/share-window.c:180
+msgid "_Clear"
+msgstr "지우기(_R)"
+
+#: panel-plugin/preferences.c:17
+msgid "Send Clipboard"
+msgstr "클립보드 보내기"
+
+#: panel-plugin/preferences.c:18
+msgid "Send Files or Folders…"
+msgstr "파일 또는 폴더 보내기…"
+
+#: panel-plugin/preferences.c:19
+msgid "Send Text or URL…"
+msgstr "텍스트 또는 URL 보내기…"
+
+#: panel-plugin/preferences.c:20
+msgid "Send Ping"
+msgstr "Ping 보내기"
+
+#: panel-plugin/preferences.c:21
+msgid "Find My Phone"
+msgstr "내 휴대폰 찾기"
+
+#: panel-plugin/preferences.c:251
+msgid "Show device name"
+msgstr "장치 이름 표시"
+
+#: panel-plugin/preferences.c:254
+msgid "Show battery percentage"
+msgstr "배터리 잔량 표시"
+
+#: panel-plugin/preferences.c:260
+msgid "Show ⚡ while charging"
+msgstr "충전 중 ⚡ 표시"
+
+#: panel-plugin/preferences.c:267
+msgid "Low battery threshold (%)"
+msgstr "배터리 부족 기준(%)"
+
+#: panel-plugin/preferences.c:271
+msgid "Shown in red while the device is not charging. 0 turns it off."
+msgstr "장치가 충전 중이 아닐 때 빨간색으로 표시됩니다. 0이면 사용하지 않습니다."
+
+#: panel-plugin/preferences.c:289
+msgid "Left click"
+msgstr "왼쪽 클릭"
+
+#: panel-plugin/preferences.c:292
+msgid "Open the menu"
+msgstr "메뉴 열기"
+
+#: panel-plugin/preferences.c:302
+msgid "Middle click always opens the menu."
+msgstr "가운데 클릭은 항상 메뉴를 엽니다."
+
+#: panel-plugin/preferences.c:304
+msgid "Items in the menu"
+msgstr "메뉴 항목"
+
+#: panel-plugin/preferences.c:327
+msgid "My KDE Connect Preferences"
+msgstr "My KDE Connect 환경 설정"
+
+#: panel-plugin/preferences.c:328
+msgid "_Close"
+msgstr "닫기(_C)"
+
+#: panel-plugin/preferences.c:339
+msgid "Panel button"
+msgstr "패널 버튼"
+
+#: panel-plugin/preferences.c:340
+msgid "Actions"
+msgstr "동작"
+
+#: panel-plugin/preferences.c:345
+msgid "Licensed under the GNU General Public License v3.0 (GPL-3.0)."
+msgstr "GNU 일반 공중 사용 허가서 v3.0(GPL-3.0)에 따라 사용이 허가됩니다."

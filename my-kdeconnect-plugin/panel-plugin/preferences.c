@@ -1,6 +1,7 @@
 #include "preferences.h"
 
 #include <stdlib.h>
+#include <glib/gi18n-lib.h>
 #include <xfconf/xfconf.h>
 
 #define PROJECT_URL  "https://github.com/Alperen42v/extra-xfce4-plugins"
@@ -13,11 +14,11 @@
 
 /* same order as KdcAction */
 static const gchar *const ACTION_LABELS[KDC_N_ACTIONS] = {
-  "Send Clipboard",
-  "Send Files or Folders…",
-  "Send Text or URL…",
-  "Send Ping",
-  "Find My Phone"
+  N_("Send Clipboard"),
+  N_("Send Files or Folders…"),
+  N_("Send Text or URL…"),
+  N_("Send Ping"),
+  N_("Find My Phone")
 };
 
 struct _KdcPrefs
@@ -39,7 +40,7 @@ struct _KdcPrefs
 const gchar *
 kdc_action_label (KdcAction action)
 {
-  return (guint) action < KDC_N_ACTIONS ? ACTION_LABELS[action] : "";
+  return (guint) action < KDC_N_ACTIONS ? _(ACTION_LABELS[action]) : "";
 }
 
 /* storage (xfconf channel "xfce4-panel", per plugin instance)*/
@@ -210,11 +211,14 @@ make_page (void)
 }
 
 static GtkWidget *
-make_heading (const gchar *markup)
+make_heading (const gchar *text)
 {
   GtkWidget *label = gtk_label_new (NULL);
+  gchar *markup = g_markup_printf_escaped ("<b>%s</b>", text);
+
   gtk_label_set_markup (GTK_LABEL (label), markup);
   gtk_label_set_xalign (GTK_LABEL (label), 0.0f);
+  g_free (markup);
   return label;
 }
 
@@ -244,28 +248,27 @@ build_button_page (KdcPrefs *prefs)
   GtkWidget *page = make_page ();
   GtkWidget *name_check, *battery_check, *charge_check, *battery_opts, *row, *spin;
 
-  name_check = add_check (page, "Show device name", prefs->show_name);
+  name_check = add_check (page, _("Show device name"), prefs->show_name);
   g_signal_connect (name_check, "toggled", G_CALLBACK (on_show_name_toggled), prefs);
 
-  battery_check = add_check (page, "Show battery percentage", prefs->show_battery);
+  battery_check = add_check (page, _("Show battery percentage"), prefs->show_battery);
 
   /* options that only make sense while the percentage is shown */
   battery_opts = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
   gtk_widget_set_margin_start (battery_opts, 24);
 
-  charge_check = add_check (battery_opts, "Show ⚡ while charging", prefs->show_charging);
+  charge_check = add_check (battery_opts, _("Show ⚡ while charging"), prefs->show_charging);
   g_signal_connect (charge_check, "toggled", G_CALLBACK (on_show_charging_toggled), prefs);
 
   row = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   spin = gtk_spin_button_new_with_range (0, 100, 5);
   gtk_spin_button_set_value (GTK_SPIN_BUTTON (spin), prefs->low_threshold);
   g_signal_connect (spin, "value-changed", G_CALLBACK (on_threshold_changed), prefs);
-  gtk_box_pack_start (GTK_BOX (row), gtk_label_new ("Highlight low battery below"), FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (row), gtk_label_new (_("Low battery threshold (%)")), FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (row), spin, FALSE, FALSE, 0);
-  gtk_box_pack_start (GTK_BOX (row), gtk_label_new ("%"), FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (battery_opts), row, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (battery_opts),
-                      make_hint ("Shown in red while the device is not charging. 0 turns it off."),
+                      make_hint (_("Shown in red while the device is not charging. 0 turns it off.")),
                       FALSE, FALSE, 0);
 
   gtk_widget_set_sensitive (battery_opts, prefs->show_battery);
@@ -283,10 +286,10 @@ build_actions_page (KdcPrefs *prefs)
   GtkWidget *combo;
   gchar id[16];
 
-  gtk_box_pack_start (GTK_BOX (page), make_heading ("<b>Left click</b>"), FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (page), make_heading (_("Left click")), FALSE, FALSE, 0);
 
   combo = gtk_combo_box_text_new ();
-  gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), "-1", "Open the menu");
+  gtk_combo_box_text_append (GTK_COMBO_BOX_TEXT (combo), "-1", _("Open the menu"));
   for (gint i = 0; i < KDC_N_ACTIONS; i++)
     {
       g_snprintf (id, sizeof id, "%d", i);
@@ -296,9 +299,9 @@ build_actions_page (KdcPrefs *prefs)
   gtk_combo_box_set_active_id (GTK_COMBO_BOX (combo), id);
   g_signal_connect (combo, "changed", G_CALLBACK (on_click_action_changed), prefs);
   gtk_box_pack_start (GTK_BOX (page), combo, FALSE, FALSE, 0);
-  gtk_box_pack_start (GTK_BOX (page), make_hint ("Middle click always opens the menu."), FALSE, FALSE, 0);
+  gtk_box_pack_start (GTK_BOX (page), make_hint (_("Middle click always opens the menu.")), FALSE, FALSE, 0);
 
-  gtk_box_pack_start (GTK_BOX (page), make_heading ("<b>Items in the menu</b>"), FALSE, FALSE, 6);
+  gtk_box_pack_start (GTK_BOX (page), make_heading (_("Items in the menu")), FALSE, FALSE, 6);
   for (gint i = 0; i < KDC_N_ACTIONS; i++)
     {
       GtkWidget *check = add_check (page, kdc_action_label (i), (prefs->menu_actions >> i) & 1u);
@@ -321,8 +324,8 @@ show_dialog (KdcPrefs *prefs)
 
   xfce_panel_plugin_block_menu (prefs->plugin);   /* no "remove plugin" while open */
 
-  dlg = gtk_dialog_new_with_buttons ("My KDE Connect Preferences", NULL, 0,
-                                     "_Close", GTK_RESPONSE_CLOSE, NULL);
+  dlg = gtk_dialog_new_with_buttons (_("My KDE Connect Preferences"), NULL, 0,
+                                     _("_Close"), GTK_RESPONSE_CLOSE, NULL);
   gtk_window_set_icon_name (GTK_WINDOW (dlg), "preferences-system");
   gtk_window_set_screen (GTK_WINDOW (dlg), gtk_widget_get_screen (GTK_WIDGET (prefs->plugin)));
   gtk_window_set_position (GTK_WINDOW (dlg), GTK_WIN_POS_CENTER);
@@ -333,13 +336,13 @@ show_dialog (KdcPrefs *prefs)
   gtk_box_set_spacing (GTK_BOX (area), 6);
 
   notebook = gtk_notebook_new ();
-  gtk_notebook_append_page (GTK_NOTEBOOK (notebook), build_button_page (prefs), gtk_label_new ("Panel button"));
-  gtk_notebook_append_page (GTK_NOTEBOOK (notebook), build_actions_page (prefs), gtk_label_new ("Actions"));
+  gtk_notebook_append_page (GTK_NOTEBOOK (notebook), build_button_page (prefs), gtk_label_new (_("Panel button")));
+  gtk_notebook_append_page (GTK_NOTEBOOK (notebook), build_actions_page (prefs), gtk_label_new (_("Actions")));
   gtk_box_pack_start (GTK_BOX (area), notebook, TRUE, TRUE, 0);
 
   /* footer: license + project link, always visible below the tabs */
   gtk_box_pack_start (GTK_BOX (area), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL), FALSE, FALSE, 4);
-  footer = make_hint ("Licensed under the GNU General Public License v3.0 (GPL-3.0).");
+  footer = make_hint (_("Licensed under the GNU General Public License v3.0 (GPL-3.0)."));
   gtk_box_pack_start (GTK_BOX (area), footer, FALSE, FALSE, 0);
   link = gtk_link_button_new_with_label (PROJECT_URL, PROJECT_URL);
   gtk_widget_set_halign (link, GTK_ALIGN_START);

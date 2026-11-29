@@ -1,0 +1,183 @@
+# Arabic translation of xfce4-kdeconnect-plugin.
+# This file is distributed under the same license as the xfce4-kdeconnect-plugin package.
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-kdeconnect-plugin\n"
+"Report-Msgid-Bugs-To: https://github.com/Alperen42v/extra-xfce4-plugins/issues\n"
+"POT-Creation-Date: 2026-11-29 15:40+0000\n"
+"PO-Revision-Date: 2026-11-29 15:40+0000\n"
+"Last-Translator: Alperen42v\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+#: panel-plugin/plugin.c:119
+msgid "The clipboard is empty."
+msgstr "الحافظة فارغة."
+
+#: panel-plugin/plugin.c:165
+#, c-format
+msgid "Send Text or URL to %s"
+msgstr "إرسال نص أو عنوان URL إلى %s"
+
+#: panel-plugin/plugin.c:170
+msgid "_Cancel"
+msgstr "_إلغاء"
+
+#: panel-plugin/plugin.c:171 panel-plugin/share-window.c:181
+msgid "_Send"
+msgstr "_إرسال"
+
+#: panel-plugin/plugin.c:181
+msgid "Text or link to send:"
+msgstr "النص أو الرابط المراد إرساله:"
+
+#: panel-plugin/plugin.c:279
+msgid "Battery: unknown"
+msgstr "البطارية: غير معروفة"
+
+#: panel-plugin/plugin.c:281
+#, c-format
+msgid "Battery: %d%% (charging)"
+msgstr "البطارية: %d%% (قيد الشحن)"
+
+#: panel-plugin/plugin.c:283
+#, c-format
+msgid "Battery: %d%% (low)"
+msgstr "البطارية: %d%% (منخفضة)"
+
+#: panel-plugin/plugin.c:284
+#, c-format
+msgid "Battery: %d%%"
+msgstr "البطارية: %d%%"
+
+#: panel-plugin/plugin.c:299
+msgid "No connected device"
+msgstr "لا يوجد جهاز متصل"
+
+#: panel-plugin/plugin.c:300 panel-plugin/plugin.c:513
+msgid "KDE Connect is not running"
+msgstr "KDE Connect لا يعمل"
+
+#: panel-plugin/plugin.c:331
+msgid "No items enabled (see Properties)"
+msgstr "لا توجد عناصر مفعّلة (انظر الخصائص)"
+
+#: panel-plugin/plugin.c:512
+msgid "No KDE Connect device connected"
+msgstr "لا يوجد جهاز KDE Connect متصل"
+
+#: panel-plugin/kdc-client.c:608
+msgid "Could not compress the folder (bsdtar failed)."
+msgstr "تعذّر ضغط المجلد (فشل bsdtar)."
+
+#: panel-plugin/kdc-client.c:626
+msgid "Could not create a temporary folder for compression."
+msgstr "تعذّر إنشاء مجلد مؤقت للضغط."
+
+#: panel-plugin/kdc-client.c:645
+#, c-format
+msgid "Cannot compress the folder (is bsdtar installed?): %s"
+msgstr "لا يمكن ضغط المجلد (هل bsdtar مثبّت؟): %s"
+
+#: panel-plugin/share-window.c:131
+#, c-format
+msgid "Send to %s"
+msgstr "إرسال إلى %s"
+
+#. TRANSLATORS: "Send" is the label of the "_Send" button below.
+#: panel-plugin/share-window.c:144
+#, c-format
+msgid ""
+"Drag the files or folders you want to send to %s into the box below, then "
+"press Send."
+msgstr ""
+"اسحب الملفات أو المجلدات التي تريد إرسالها إلى %s وأفلتها في المربع أدناه، "
+"ثم اضغط «إرسال»."
+
+#: panel-plugin/share-window.c:160
+msgid "Drag files or folders here"
+msgstr "اسحب الملفات أو المجلدات إلى هنا"
+
+#: panel-plugin/share-window.c:180
+msgid "_Clear"
+msgstr "_مسح"
+
+#: panel-plugin/preferences.c:17
+msgid "Send Clipboard"
+msgstr "إرسال الحافظة"
+
+#: panel-plugin/preferences.c:18
+msgid "Send Files or Folders…"
+msgstr "إرسال ملفات أو مجلدات…"
+
+#: panel-plugin/preferences.c:19
+msgid "Send Text or URL…"
+msgstr "إرسال نص أو عنوان URL…"
+
+#: panel-plugin/preferences.c:20
+msgid "Send Ping"
+msgstr "إرسال Ping"
+
+#: panel-plugin/preferences.c:21
+msgid "Find My Phone"
+msgstr "العثور على هاتفي"
+
+#: panel-plugin/preferences.c:251
+msgid "Show device name"
+msgstr "إظهار اسم الجهاز"
+
+#: panel-plugin/preferences.c:254
+msgid "Show battery percentage"
+msgstr "إظهار نسبة البطارية"
+
+#: panel-plugin/preferences.c:260
+msgid "Show ⚡ while charging"
+msgstr "إظهار ⚡ أثناء الشحن"
+
+#: panel-plugin/preferences.c:267
+msgid "Low battery threshold (%)"
+msgstr "حدّ البطارية المنخفضة (%)"
+
+#: panel-plugin/preferences.c:271
+msgid "Shown in red while the device is not charging. 0 turns it off."
+msgstr "يظهر باللون الأحمر ما دام الجهاز لا يُشحن. القيمة 0 تعطّل ذلك."
+
+#: panel-plugin/preferences.c:289
+msgid "Left click"
+msgstr "النقر بالزر الأيسر"
+
+#: panel-plugin/preferences.c:292
+msgid "Open the menu"
+msgstr "فتح القائمة"
+
+#: panel-plugin/preferences.c:302
+msgid "Middle click always opens the menu."
+msgstr "النقر بالزر الأوسط يفتح القائمة دائمًا."
+
+#: panel-plugin/preferences.c:304
+msgid "Items in the menu"
+msgstr "عناصر القائمة"
+
+#: panel-plugin/preferences.c:327
+msgid "My KDE Connect Preferences"
+msgstr "تفضيلات My KDE Connect"
+
+#: panel-plugin/preferences.c:328
+msgid "_Close"
+msgstr "_إغلاق"
+
+#: panel-plugin/preferences.c:339
+msgid "Panel button"
+msgstr "زر اللوحة"
+
+#: panel-plugin/preferences.c:340
+msgid "Actions"
+msgstr "الإجراءات"
+
+#: panel-plugin/preferences.c:345
+msgid "Licensed under the GNU General Public License v3.0 (GPL-3.0)."
+msgstr "مرخّص بموجب رخصة جنو العمومية العامة، الإصدار 3.0 (GPL-3.0)."

@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include <glib/gstdio.h>
+#include <glib/gi18n-lib.h>
 
 #define KDC_BUS_NAME      "org.kde.kdeconnect"
 #define KDC_DAEMON_PATH   "/modules/kdeconnect"
@@ -604,7 +605,7 @@ zip_done (GObject *src, GAsyncResult *res, gpointer data)
       g_free (uri);
     }
   else
-    report_error (j->client, "Could not compress the folder (bsdtar failed).");
+    report_error (j->client, _("Could not compress the folder (bsdtar failed)."));
 
   zip_job_free (j);
 }
@@ -622,7 +623,7 @@ share_folder (KdcClient *c, const gchar *id, const gchar *path)
   dir = g_mkdtemp (tmpl);
   if (dir == NULL)
     {
-      report_error (c, "Could not create a temporary folder for compression.");
+      report_error (c, _("Could not create a temporary folder for compression."));
       g_free (tmpl);
       g_free (root);
       return;
@@ -641,7 +642,7 @@ share_folder (KdcClient *c, const gchar *id, const gchar *path)
 
   if (proc == NULL)
     {
-      gchar *msg = g_strdup_printf ("Cannot compress the folder (is bsdtar installed?): %s", err->message);
+      gchar *msg = g_strdup_printf (_("Cannot compress the folder (is bsdtar installed?): %s"), err->message);
       report_error (c, msg);
       g_free (msg);
       g_error_free (err);

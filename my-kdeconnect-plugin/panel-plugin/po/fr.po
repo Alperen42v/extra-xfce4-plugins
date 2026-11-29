@@ -1,0 +1,185 @@
+# French translation of xfce4-kdeconnect-plugin.
+# This file is distributed under the same license as the xfce4-kdeconnect-plugin package.
+msgid ""
+msgstr ""
+"Project-Id-Version: xfce4-kdeconnect-plugin\n"
+"Report-Msgid-Bugs-To: https://github.com/Alperen42v/extra-xfce4-plugins/issues\n"
+"POT-Creation-Date: 2026-11-29 15:40+0000\n"
+"PO-Revision-Date: 2026-11-29 15:40+0000\n"
+"Last-Translator: Alperen42v\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: panel-plugin/plugin.c:119
+msgid "The clipboard is empty."
+msgstr "Le presse-papiers est vide."
+
+#: panel-plugin/plugin.c:165
+#, c-format
+msgid "Send Text or URL to %s"
+msgstr "Envoyer du texte ou une URL à %s"
+
+#: panel-plugin/plugin.c:170
+msgid "_Cancel"
+msgstr "_Annuler"
+
+#: panel-plugin/plugin.c:171 panel-plugin/share-window.c:181
+msgid "_Send"
+msgstr "_Envoyer"
+
+#: panel-plugin/plugin.c:181
+msgid "Text or link to send:"
+msgstr "Texte ou lien à envoyer :"
+
+#: panel-plugin/plugin.c:279
+msgid "Battery: unknown"
+msgstr "Batterie : inconnue"
+
+#: panel-plugin/plugin.c:281
+#, c-format
+msgid "Battery: %d%% (charging)"
+msgstr "Batterie : %d %% (en charge)"
+
+#: panel-plugin/plugin.c:283
+#, c-format
+msgid "Battery: %d%% (low)"
+msgstr "Batterie : %d %% (faible)"
+
+#: panel-plugin/plugin.c:284
+#, c-format
+msgid "Battery: %d%%"
+msgstr "Batterie : %d %%"
+
+#: panel-plugin/plugin.c:299
+msgid "No connected device"
+msgstr "Aucun appareil connecté"
+
+#: panel-plugin/plugin.c:300 panel-plugin/plugin.c:513
+msgid "KDE Connect is not running"
+msgstr "KDE Connect n’est pas lancé"
+
+#: panel-plugin/plugin.c:331
+msgid "No items enabled (see Properties)"
+msgstr "Aucun élément activé (voir Propriétés)"
+
+#: panel-plugin/plugin.c:512
+msgid "No KDE Connect device connected"
+msgstr "Aucun appareil KDE Connect connecté"
+
+#: panel-plugin/kdc-client.c:608
+msgid "Could not compress the folder (bsdtar failed)."
+msgstr "Impossible de compresser le dossier (échec de bsdtar)."
+
+#: panel-plugin/kdc-client.c:626
+msgid "Could not create a temporary folder for compression."
+msgstr "Impossible de créer un dossier temporaire pour la compression."
+
+#: panel-plugin/kdc-client.c:645
+#, c-format
+msgid "Cannot compress the folder (is bsdtar installed?): %s"
+msgstr "Impossible de compresser le dossier (bsdtar est-il installé ?) : %s"
+
+#: panel-plugin/share-window.c:131
+#, c-format
+msgid "Send to %s"
+msgstr "Envoyer à %s"
+
+#. TRANSLATORS: "Send" is the label of the "_Send" button below.
+#: panel-plugin/share-window.c:144
+#, c-format
+msgid ""
+"Drag the files or folders you want to send to %s into the box below, then "
+"press Send."
+msgstr ""
+"Faites glisser les fichiers ou dossiers à envoyer à %s dans la zone ci-"
+"dessous, puis appuyez sur Envoyer."
+
+#: panel-plugin/share-window.c:160
+msgid "Drag files or folders here"
+msgstr "Faites glisser des fichiers ou dossiers ici"
+
+#: panel-plugin/share-window.c:180
+msgid "_Clear"
+msgstr "_Effacer"
+
+#: panel-plugin/preferences.c:17
+msgid "Send Clipboard"
+msgstr "Envoyer le presse-papiers"
+
+#: panel-plugin/preferences.c:18
+msgid "Send Files or Folders…"
+msgstr "Envoyer des fichiers ou dossiers…"
+
+#: panel-plugin/preferences.c:19
+msgid "Send Text or URL…"
+msgstr "Envoyer du texte ou une URL…"
+
+#: panel-plugin/preferences.c:20
+msgid "Send Ping"
+msgstr "Envoyer un ping"
+
+#: panel-plugin/preferences.c:21
+msgid "Find My Phone"
+msgstr "Retrouver mon téléphone"
+
+#: panel-plugin/preferences.c:251
+msgid "Show device name"
+msgstr "Afficher le nom de l’appareil"
+
+#: panel-plugin/preferences.c:254
+msgid "Show battery percentage"
+msgstr "Afficher le pourcentage de batterie"
+
+#: panel-plugin/preferences.c:260
+msgid "Show ⚡ while charging"
+msgstr "Afficher ⚡ pendant la charge"
+
+#: panel-plugin/preferences.c:267
+msgid "Low battery threshold (%)"
+msgstr "Seuil de batterie faible (%)"
+
+#: panel-plugin/preferences.c:271
+msgid "Shown in red while the device is not charging. 0 turns it off."
+msgstr ""
+"Affiché en rouge tant que l’appareil n’est pas en charge. 0 désactive cette "
+"option."
+
+#: panel-plugin/preferences.c:289
+msgid "Left click"
+msgstr "Clic gauche"
+
+#: panel-plugin/preferences.c:292
+msgid "Open the menu"
+msgstr "Ouvrir le menu"
+
+#: panel-plugin/preferences.c:302
+msgid "Middle click always opens the menu."
+msgstr "Le clic central ouvre toujours le menu."
+
+#: panel-plugin/preferences.c:304
+msgid "Items in the menu"
+msgstr "Éléments du menu"
+
+#: panel-plugin/preferences.c:327
+msgid "My KDE Connect Preferences"
+msgstr "Préférences de My KDE Connect"
+
+#: panel-plugin/preferences.c:328
+msgid "_Close"
+msgstr "_Fermer"
+
+#: panel-plugin/preferences.c:339
+msgid "Panel button"
+msgstr "Bouton du tableau de bord"
+
+#: panel-plugin/preferences.c:340
+msgid "Actions"
+msgstr "Actions"
+
+#: panel-plugin/preferences.c:345
+msgid "Licensed under the GNU General Public License v3.0 (GPL-3.0)."
+msgstr "Distribué sous licence GNU General Public License v3.0 (GPL-3.0)."

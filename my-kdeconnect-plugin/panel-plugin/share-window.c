@@ -1,5 +1,7 @@
 #include "share-window.h"
 
+#include <glib/gi18n-lib.h>
+
 typedef struct
 {
   KdcClient *client;
@@ -126,7 +128,7 @@ kdc_share_window_new (KdcClient *client, const gchar *device_id, const gchar *de
   sw->uris = g_ptr_array_new_with_free_func (g_free);
 
   win = gtk_window_new (GTK_WINDOW_TOPLEVEL);
-  title = g_strdup_printf ("Send to %s", device_name);
+  title = g_strdup_printf (_("Send to %s"), device_name);
   gtk_window_set_title (GTK_WINDOW (win), title);
   gtk_window_set_default_size (GTK_WINDOW (win), 440, 340);
   gtk_window_set_position (GTK_WINDOW (win), GTK_WIN_POS_CENTER);
@@ -137,8 +139,10 @@ kdc_share_window_new (KdcClient *client, const gchar *device_id, const gchar *de
   gtk_container_set_border_width (GTK_CONTAINER (vbox), 12);
   gtk_container_add (GTK_CONTAINER (win), vbox);
 
-  intro_text = g_strdup_printf ("Drag the files or folders you want to send to %s into the box below, then press Send.",
-                                device_name);
+  intro_text = g_strdup_printf (
+      /* TRANSLATORS: "Send" is the label of the "_Send" button below. */
+      _("Drag the files or folders you want to send to %s into the box below, then press Send."),
+      device_name);
   intro = gtk_label_new (intro_text);
   gtk_label_set_line_wrap (GTK_LABEL (intro), TRUE);
   gtk_label_set_xalign (GTK_LABEL (intro), 0.0f);
@@ -153,7 +157,7 @@ kdc_share_window_new (KdcClient *client, const gchar *device_id, const gchar *de
   gtk_widget_set_valign (placeholder, GTK_ALIGN_CENTER);
   img = gtk_image_new_from_icon_name ("document-send", GTK_ICON_SIZE_DIALOG);
   gtk_image_set_pixel_size (GTK_IMAGE (img), 64);
-  hint = gtk_label_new ("Drag files or folders here");
+  hint = gtk_label_new (_("Drag files or folders here"));
   gtk_style_context_add_class (gtk_widget_get_style_context (hint), "dim-label");
   gtk_box_pack_start (GTK_BOX (placeholder), img, FALSE, FALSE, 0);
   gtk_box_pack_start (GTK_BOX (placeholder), hint, FALSE, FALSE, 0);
@@ -173,8 +177,8 @@ kdc_share_window_new (KdcClient *client, const gchar *device_id, const gchar *de
 
   /* Bottom row: Clear (left), Send (right). */
   buttons = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
-  sw->clear_btn = gtk_button_new_with_mnemonic ("_Clear");
-  sw->send_btn = gtk_button_new_with_mnemonic ("_Send");
+  sw->clear_btn = gtk_button_new_with_mnemonic (_("_Clear"));
+  sw->send_btn = gtk_button_new_with_mnemonic (_("_Send"));
   gtk_style_context_add_class (gtk_widget_get_style_context (sw->send_btn), "suggested-action");
   gtk_box_pack_start (GTK_BOX (buttons), sw->clear_btn, FALSE, FALSE, 0);
   gtk_box_pack_end (GTK_BOX (buttons), sw->send_btn, FALSE, FALSE, 0);

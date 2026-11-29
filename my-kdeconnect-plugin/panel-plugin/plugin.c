@@ -8,6 +8,7 @@
 #include <gtk/gtk.h>
 #include <libxfce4panel/libxfce4panel.h>
 #include <libxfce4util/libxfce4util.h>
+#include <glib/gi18n-lib.h>
 
 #include "kdc-client.h"
 #include "preferences.h"
@@ -115,7 +116,7 @@ do_send_clipboard (Plugin *p, const gchar *id)
   gchar *text = gtk_clipboard_wait_for_text (cb);
 
   if (text == NULL || *text == '\0')
-    show_message (GTK_MESSAGE_INFO, "The clipboard is empty.");
+    show_message (GTK_MESSAGE_INFO, _("The clipboard is empty."));
   else
     kdc_client_send_clipboard (p->client, id, text);
   g_free (text);
@@ -161,13 +162,13 @@ do_open_text_dialog (Plugin *p, const gchar *id, const gchar *name)
 
   if (dlg == NULL)
     {
-      gchar *title = g_strdup_printf ("Send Text or URL to %s", name);
+      gchar *title = g_strdup_printf (_("Send Text or URL to %s"), name);
       GtkWidget *area, *label;
       TextCtx *tc = g_new0 (TextCtx, 1);
 
       dlg = gtk_dialog_new_with_buttons (title, NULL, 0,
-                                         "_Cancel", GTK_RESPONSE_CANCEL,
-                                         "_Send", GTK_RESPONSE_OK, NULL);
+                                         _("_Cancel"), GTK_RESPONSE_CANCEL,
+                                         _("_Send"), GTK_RESPONSE_OK, NULL);
       g_free (title);
 
       tc->plugin = p;
@@ -177,7 +178,7 @@ do_open_text_dialog (Plugin *p, const gchar *id, const gchar *name)
       gtk_entry_set_activates_default (GTK_ENTRY (tc->entry), TRUE);
       gtk_dialog_set_default_response (GTK_DIALOG (dlg), GTK_RESPONSE_OK);
 
-      label = gtk_label_new ("Text or link to send:");
+      label = gtk_label_new (_("Text or link to send:"));
       gtk_label_set_xalign (GTK_LABEL (label), 0.0f);
 
       area = gtk_dialog_get_content_area (GTK_DIALOG (dlg));
@@ -269,6 +270,20 @@ add_action_item (GtkWidget *menu, KdcAction action, ItemCtx *ctx)
   gtk_menu_shell_append (GTK_MENU_SHELL (menu), mi);
 }
 
+/* One translatable string per case (no concatenation), so every language can
+ * word and order it naturally. */
+static gchar *
+battery_text (const KdcDevice *dev, gboolean low)
+{
+  if (dev->battery < 0)
+    return g_strdup (_("Battery: unknown"));
+  if (dev->charging)
+    return g_strdup_printf (_("Battery: %d%% (charging)"), dev->battery);
+  if (low)
+    return g_strdup_printf (_("Battery: %d%% (low)"), dev->battery);
+  return g_strdup_printf (_("Battery: %d%%"), dev->battery);
+}
+
 static void
 show_menu (Plugin *p, GtkWidget *anchor, const gchar *id)
 {
@@ -281,8 +296,8 @@ show_menu (Plugin *p, GtkWidget *anchor, const gchar *id)
   if (dev == NULL)
     {
       add_info_item (menu, kdc_client_daemon_running (p->client)
-                             ? "No connected device"
-                             : "KDE Connect is not running");
+                             ? _("No connected device")
+                             : _("KDE Connect is not running"));
     }
   else
     {
@@ -295,10 +310,7 @@ show_menu (Plugin *p, GtkWidget *anchor, const gchar *id)
       ctx->name = g_strdup (dev->name);
       g_object_set_data_full (G_OBJECT (menu), "ctx", ctx, (GDestroyNotify) free_item_ctx);
 
-      if (dev->battery >= 0)
-        battery = g_strdup_printf ("Battery: %d%%%s", dev->battery, dev->charging ? " (charging)" : "");
-      else
-        battery = g_strdup ("Battery: unknown");
+      battery = battery_text (dev, FALSE);
 
       add_info_item (menu, dev->name);
       add_info_item (menu, battery);
@@ -316,7 +328,7 @@ show_menu (Plugin *p, GtkWidget *anchor, const gchar *id)
           have_items = TRUE;
         }
       if (!have_items)
-        add_info_item (menu, "No items enabled (see Properties)");
+        add_info_item (menu, _("No items enabled (see Properties)"));
     }
 
   /* GTK flips the menu automatically when there is no room (bottom/right panels). */
@@ -452,8 +464,11 @@ dev_button_update (DevButton *db, const KdcDevice *dev)
     }
 
   if (known)
-    tip = g_strdup_printf ("%s\nBattery: %d%%%s", dev->name, dev->battery,
-                           dev->charging ? " (charging)" : (low ? " (low)" : ""));
+    {
+      gchar *bat = battery_text (dev, low);
+      tip = g_strdup_printf ("%s\n%s", dev->name, bat);
+      g_free (bat);
+    }
   else
     tip = g_strdup (dev->name);
 
@@ -494,8 +509,8 @@ sync_buttons (Plugin *p)
   /* placeholder keeps the plugin visible/clickable when nothing is connected */
   gtk_widget_set_tooltip_text (p->placeholder,
                                kdc_client_daemon_running (p->client)
-                                 ? "No KDE Connect device connected"
-                                 : "KDE Connect is not running");
+                                 ? _("No KDE Connect device connected")
+                                 : _("KDE Connect is not running"));
   gtk_widget_set_visible (p->placeholder, g_hash_table_size (p->buttons) == 0);
 }
 
@@ -585,6 +600,8 @@ plugin_construct (XfcePanelPlugin *xpp)
 {
   Plugin *p = g_new0 (Plugin, 1);
   GIcon *icon;
+
+  xfce_textdomain (GETTEXT_PACKAGE, LOCALEDIR, "UTF-8");
 
   p->xfce = xpp;
   p->buttons = g_hash_table_new_full (g_str_hash, g_str_equal, NULL, (GDestroyNotify) dev_button_free);
