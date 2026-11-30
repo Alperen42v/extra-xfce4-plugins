@@ -19,11 +19,13 @@
  *    whose generation is no longer the current one is stale and drops
  *    its result -- see ExtrasMenuNetwork.status_generation.
  *
- *  - Safety after free. A call that already had its reply in when
- *    extras_menu_network_free() ran still delivers it normally, with
- *    no cancellation error, and by then `network` is gone. The context
- *    holds its own reference to the cancellable, which free() cancels
- *    first thing, so the callback can tell without touching `network`.
+ *  - Safety after free. extras_menu_network_free() cancels the
+ *    cancellable first thing and then frees `network`. A call cancelled
+ *    before its callback has run reports G_IO_ERROR_CANCELLED even if
+ *    its reply had already arrived, so call_was_cancelled() alone would
+ *    do (the other files rely on exactly that). Here the context also
+ *    holds its own reference to the cancellable, so the callback can
+ *    tell without looking at the error and without touching `network`.
  */
 typedef struct
 {

@@ -815,9 +815,10 @@ proceed_with_connect(FindProfileCtx *ctx, const gchar *existing_profile_path)
         {
             /* A saved profile exists, but the caller has a password for
              * it -- which only happens after activating the profile as
-             * it was has already failed (see extras-menu.c's
-             * on_connect_result()). Activating it again would ignore the
-             * password, so the profile gets it first. */
+             * it was has already failed (see
+             * extras_menu_network_ui_connect_result() in network-ui.c).
+             * Activating it again would ignore the password, so the
+             * profile gets it first. */
             update_profile_password_then_activate(ctx->network, existing_profile_path,
                                                    ctx->password, known_security,
                                                    ctx->result_callback, ctx->result_user_data);
@@ -852,8 +853,8 @@ proceed_with_connect(FindProfileCtx *ctx, const gchar *existing_profile_path)
          * handshake silently fails in the background, leaving the UI
          * with no error to show and the user wondering why nothing
          * happened. Report a clear, specific failure instead so the
-         * caller (on_connect_result in extras-menu.c) can fall back to
-         * prompting for a password. */
+         * caller (extras_menu_network_ui_connect_result() in
+         * network-ui.c) can fall back to prompting for a password. */
         if (ctx->result_callback != NULL)
         {
             ctx->result_callback(FALSE, "No saved password for this network", ctx->result_user_data);
