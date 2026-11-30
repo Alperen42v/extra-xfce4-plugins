@@ -12,8 +12,9 @@ G_BEGIN_DECLS
 void extras_menu_system_status_build_panel_button(ExtrasMenuPlugin *plugin);
 
 /* Re-evaluates the panel button's network icon from the state cached on
- * the plugin (connection kind, Wi-Fi radio, aeroplane mode). Call it
- * whenever one of those changes. */
+ * the plugin (connection kind, Wi-Fi radio, aeroplane mode, and the signal
+ * strength of the connected Wi-Fi network). Call it whenever one of those
+ * changes. */
 void extras_menu_system_status_update_network_icon(ExtrasMenuPlugin *plugin);
 
 /* Starts the UPower battery backend, driving the dropdown's battery badge

@@ -6,6 +6,7 @@
  */
 
 #include "system-status.h"
+#include "network/network-ui.h"
 
 /* --- panel button icons ------------------------------------------------------
  *
@@ -45,7 +46,13 @@ extras_menu_system_status_update_network_icon(ExtrasMenuPlugin *plugin)
     else if (plugin->network_wifi_has_enabled_state && !plugin->network_wifi_last_enabled)
         icon_name = "network-wireless-disabled-symbolic"; /* radio switched off */
     else if (plugin->network_last_kind == EXTRAS_MENU_NETWORK_KIND_WIFI)
-        icon_name = "network-wireless-symbolic";
+    {
+        /* Connected: the bars follow the signal strength. Until the first
+         * list update has said what that is, the plain icon stands in. */
+        icon_name = plugin->network_active_signal_known
+                        ? extras_menu_network_ui_signal_icon_name((gint8) plugin->network_active_signal)
+                        : "network-wireless-symbolic";
+    }
     else
         icon_name = "network-wireless-offline-symbolic";
 

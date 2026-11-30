@@ -121,12 +121,23 @@ typedef void (*ExtrasMenuNetworkConnectResultFunc)(gboolean success,
  * to a network. */
 typedef void (*ExtrasMenuNetworkWifiEnabledChangedFunc)(gboolean enabled, gpointer user_data);
 
-/* status_changed_callback and wifi_enabled_changed_callback may be
- * NULL if the caller doesn't need them (unlikely in practice, but kept
- * optional for symmetry with the other backends' constructors). */
+/* Fired when a scan asked for with extras_menu_network_rescan() is
+ * running (NetworkManager accepted the request: scanning is TRUE) and
+ * when it is over again (scanning is FALSE). The end is NetworkManager
+ * reporting a finished scan, or -- in case it never does -- a time limit
+ * of a few seconds, so a UI can safely show "Scanning..." for exactly as
+ * long as this says so. A request NetworkManager refuses (it rate-limits
+ * scans) never reports TRUE. */
+typedef void (*ExtrasMenuNetworkScanStateChangedFunc)(gboolean scanning, gpointer user_data);
+
+/* status_changed_callback, wifi_enabled_changed_callback and
+ * scan_state_changed_callback may be NULL if the caller doesn't need
+ * them (unlikely in practice, but kept optional for symmetry with the
+ * other backends' constructors). */
 ExtrasMenuNetwork *extras_menu_network_new(ExtrasMenuNetworkListChangedFunc list_changed_callback,
                                             ExtrasMenuNetworkStatusChangedFunc status_changed_callback,
                                             ExtrasMenuNetworkWifiEnabledChangedFunc wifi_enabled_changed_callback,
+                                            ExtrasMenuNetworkScanStateChangedFunc scan_state_changed_callback,
                                             gpointer user_data);
 
 /* Turns the Wi-Fi radio itself on/off (NetworkManager's
@@ -137,8 +148,9 @@ void extras_menu_network_set_wifi_enabled(ExtrasMenuNetwork *network, gboolean e
 
 /* Asks NetworkManager to rescan for networks. Fire-and-forget --
  * results (if any new networks are found) arrive through the normal
- * list_changed callback once the scan completes. Safe to call
- * frequently; NetworkManager rate-limits scans on its own. */
+ * list_changed callback once the scan completes, and
+ * scan_state_changed_callback says while the scan is running. Safe to
+ * call frequently; NetworkManager rate-limits scans on its own. */
 void extras_menu_network_rescan(ExtrasMenuNetwork *network);
 
 /* Connects to the network with the given SSID. If a saved connection
@@ -184,6 +196,27 @@ void extras_menu_network_connect(ExtrasMenuNetwork *network,
                                   gboolean requires_password,
                                   ExtrasMenuNetworkConnectResultFunc result_callback,
                                   gpointer result_user_data);
+
+/* Connects to a hidden network: one that doesn't broadcast its name, so
+ * it never shows up in the scan list and has to be typed in. Works like
+ * extras_menu_network_connect() (reuses a saved profile for the SSID,
+ * deletes a profile this attempt created if it fails), except that:
+ *   - a new profile is marked hidden, which is what makes NetworkManager
+ *     actively probe for the network instead of waiting to see it;
+ *   - the security scheme comes from the caller (one of OPEN, WPA2, WPA3
+ *     or WEP) because there is no scan entry to read it from. If the
+ *     network does turn out to be in the last scan, what the scan says
+ *     wins over `security`;
+ *   - nothing is prompted for afterwards: password is used as given. It
+ *     is ignored for OPEN, and must not be empty for the other schemes
+ *     (the attempt fails with an error otherwise).
+ * result_callback behaves as for extras_menu_network_connect(). */
+void extras_menu_network_connect_hidden(ExtrasMenuNetwork *network,
+                                         const gchar *ssid,
+                                         ExtrasMenuApSecurity security,
+                                         const gchar *password,
+                                         ExtrasMenuNetworkConnectResultFunc result_callback,
+                                         gpointer result_user_data);
 
 /* Disconnects the Wi-Fi device, if currently connected to anything. */
 void extras_menu_network_disconnect(ExtrasMenuNetwork *network);

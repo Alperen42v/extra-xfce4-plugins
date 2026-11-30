@@ -13,6 +13,71 @@
 
 #define AP_REFRESH_DEBOUNCE_MS 200
 
+/* --- scan state ---------------------------------------------------------
+ *
+ * NetworkManager has no "scanning" property, so the state is worked out:
+ * a RequestScan it accepted starts it, and it ends when the device's
+ * LastScan property moves (NetworkManager sets it when a scan has
+ * finished) or, as a safety net, after SCAN_TIMEOUT_SECONDS. */
+
+#define SCAN_TIMEOUT_SECONDS 12
+
+static void set_scanning(ExtrasMenuNetwork *network, gboolean scanning);
+
+static gboolean
+on_scan_timeout(gpointer user_data)
+{
+    ExtrasMenuNetwork *network = user_data;
+
+    network->scan_timeout_source_id = 0; /* returning G_SOURCE_REMOVE removes it */
+    set_scanning(network, FALSE);
+    return G_SOURCE_REMOVE;
+}
+
+/* Starting (or restarting) the scan state also (re)starts its time
+ * limit; ending it cancels the limit. The callback only fires when the
+ * state really changes. */
+static void
+set_scanning(ExtrasMenuNetwork *network, gboolean scanning)
+{
+    if (network->scan_timeout_source_id != 0)
+    {
+        g_source_remove(network->scan_timeout_source_id);
+        network->scan_timeout_source_id = 0;
+    }
+
+    if (scanning)
+    {
+        network->scan_timeout_source_id =
+            g_timeout_add_seconds(SCAN_TIMEOUT_SECONDS, on_scan_timeout, network);
+    }
+
+    if (network->scanning == scanning)
+        return;
+
+    network->scanning = scanning;
+
+    if (network->scan_state_changed_callback != NULL)
+        network->scan_state_changed_callback(scanning, network->scan_state_changed_user_data);
+}
+
+/* TRUE if a PropertiesChanged signal's "changed" dictionary has this key. */
+static gboolean
+props_change_mentions(GVariant *parameters, const gchar *key)
+{
+    if (parameters == NULL || !g_variant_is_of_type(parameters, G_VARIANT_TYPE("(sa{sv}as)")))
+        return FALSE;
+
+    GVariant *changed = g_variant_get_child_value(parameters, 1);
+    GVariant *value = g_variant_lookup_value(changed, key, NULL);
+    gboolean found = (value != NULL);
+
+    if (value != NULL)
+        g_variant_unref(value);
+    g_variant_unref(changed);
+    return found;
+}
+
 static gboolean
 on_ap_refresh_timeout(gpointer user_data)
 {
@@ -69,9 +134,15 @@ on_ap_list_relevant_signal(GDBusConnection *connection, const gchar *sender_name
      * doesn't show. The bit rate of the current link is the usual one
      * (it moves with the signal while connected), and each would
      * otherwise cost a fetch of every access point. */
-    if (g_strcmp0(signal_name, "PropertiesChanged") == 0 &&
-        !device_props_change_is_relevant(parameters))
-        return;
+    if (g_strcmp0(signal_name, "PropertiesChanged") == 0)
+    {
+        /* LastScan moves when a scan has finished. */
+        if (props_change_mentions(parameters, "LastScan"))
+            set_scanning(network, FALSE);
+
+        if (!device_props_change_is_relevant(parameters))
+            return;
+    }
 
     /* Any of: device PropertiesChanged (covers ActiveAccessPoint
      * changing), AccessPointAdded, AccessPointRemoved -- all mean the
@@ -121,6 +192,9 @@ forget_wifi_device(ExtrasMenuNetwork *network)
         g_source_remove(network->ap_refresh_source_id);
         network->ap_refresh_source_id = 0;
     }
+
+    /* A scan on the old device means nothing for the next one. */
+    set_scanning(network, FALSE);
 }
 
 typedef struct
@@ -367,6 +441,7 @@ ExtrasMenuNetwork *
 extras_menu_network_new(ExtrasMenuNetworkListChangedFunc list_changed_callback,
                          ExtrasMenuNetworkStatusChangedFunc status_changed_callback,
                          ExtrasMenuNetworkWifiEnabledChangedFunc wifi_enabled_changed_callback,
+                         ExtrasMenuNetworkScanStateChangedFunc scan_state_changed_callback,
                          gpointer user_data)
 {
     ExtrasMenuNetwork *network = g_new0(ExtrasMenuNetwork, 1);
@@ -376,6 +451,8 @@ extras_menu_network_new(ExtrasMenuNetworkListChangedFunc list_changed_callback,
     network->status_changed_user_data = user_data;
     network->wifi_enabled_changed_callback = wifi_enabled_changed_callback;
     network->wifi_enabled_changed_user_data = user_data;
+    network->scan_state_changed_callback = scan_state_changed_callback;
+    network->scan_state_changed_user_data = user_data;
     network->wifi_device_path = NULL;
     network->watched_ip4config_path = NULL;
     network->cancellable = g_cancellable_new();
@@ -432,12 +509,38 @@ extras_menu_network_set_wifi_enabled(ExtrasMenuNetwork *network, gboolean enable
                                                   * confirmed state back too */
 }
 
+/* RequestScan was answered. Only an accepted request starts the scan
+ * state: NetworkManager refuses one that comes too soon after the
+ * previous scan, and then nothing is scanning. */
+static void
+on_request_scan_finished(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    ExtrasMenuNetwork *network = user_data;
+    GError *error = NULL;
+
+    GVariant *reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+    if (reply == NULL && call_was_cancelled(error))
+    {
+        g_clear_error(&error);
+        return;
+    }
+
+    if (reply != NULL)
+    {
+        g_variant_unref(reply);
+        set_scanning(network, TRUE);
+    }
+    g_clear_error(&error);
+}
+
 void
 extras_menu_network_rescan(ExtrasMenuNetwork *network)
 {
     if (network == NULL || network->system_bus == NULL || network->wifi_device_path == NULL)
         return;
 
+    /* The scan's results arrive via the usual AccessPointAdded /
+     * PropertiesChanged signals; the reply only says it was accepted. */
     g_dbus_connection_call(
         network->system_bus,
         NM_BUS_NAME,
@@ -447,9 +550,8 @@ extras_menu_network_rescan(ExtrasMenuNetwork *network)
         g_variant_new("(a{sv})", NULL),
         NULL,
         G_DBUS_CALL_FLAGS_NONE,
-        -1, NULL,
-        NULL, NULL); /* fire-and-forget; results arrive via the usual
-                       * AccessPointAdded/PropertiesChanged signals */
+        -1, network->cancellable,
+        on_request_scan_finished, network);
 }
 
 void
@@ -485,6 +587,9 @@ extras_menu_network_free(ExtrasMenuNetwork *network)
 
     if (network->ap_refresh_source_id != 0)
         g_source_remove(network->ap_refresh_source_id);
+
+    if (network->scan_timeout_source_id != 0)
+        g_source_remove(network->scan_timeout_source_id);
 
     /* Connection attempts still being watched: stop their signal
      * subscriptions and timeouts, and drop them without reporting

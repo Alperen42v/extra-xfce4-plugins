@@ -8,6 +8,8 @@
 #include "network/network-ui.h"
 #include "dropdown.h"
 
+#include <string.h>
+
 ExtrasMenuNetworkApDetails *
 extras_menu_network_ap_details_new(const ExtrasMenuAccessPoint *ap)
 {
@@ -150,6 +152,203 @@ extras_menu_network_dialogs_prompt_password(ExtrasMenuPlugin *plugin, const gcha
     g_signal_connect(dialog, "response", G_CALLBACK(on_password_dialog_response), ctx);
 
     gtk_widget_show_all(dialog);
+}
+
+/* --- hidden network -------------------------------------------------------- */
+
+/* The security schemes the dialog offers, in the order of its drop-down.
+ * Enterprise (802.1X) is missing on purpose: it can't be set up from
+ * here. WPA/WPA2 comes first because it is by far the most common. */
+static const struct
+{
+    const gchar *label;
+    ExtrasMenuApSecurity security;
+} hidden_security_choices[] = {
+    { "WPA/WPA2 Personal", EXTRAS_MENU_AP_SECURITY_WPA2 },
+    { "WPA3 Personal",     EXTRAS_MENU_AP_SECURITY_WPA3 },
+    { "WEP",               EXTRAS_MENU_AP_SECURITY_WEP  },
+    { "None (open)",       EXTRAS_MENU_AP_SECURITY_OPEN },
+};
+
+/* SSIDs are at most 32 bytes. */
+#define HIDDEN_SSID_MAX_BYTES 32
+
+/* The dialog's widgets, owned by the dialog (freed with it). */
+typedef struct
+{
+    ExtrasMenuPlugin *plugin;
+    GtkWidget *dialog;
+    GtkWidget *ssid_entry;
+    GtkWidget *security_combo;
+    GtkWidget *password_label;
+    GtkWidget *password_entry;
+} HiddenPromptCtx;
+
+static void
+hidden_prompt_ctx_free(gpointer data)
+{
+    g_free(data);
+}
+
+static ExtrasMenuApSecurity
+hidden_prompt_security(const HiddenPromptCtx *ctx)
+{
+    gint index = gtk_combo_box_get_active(GTK_COMBO_BOX(ctx->security_combo));
+
+    if (index < 0 || (guint) index >= G_N_ELEMENTS(hidden_security_choices))
+        return hidden_security_choices[0].security;
+
+    return hidden_security_choices[index].security;
+}
+
+/* Keeps the dialog in step with what has been typed: the password row only
+ * exists for schemes that have one, and "Connect" is only available once
+ * there is a usable name and, where needed, a password. */
+static void
+hidden_prompt_update(HiddenPromptCtx *ctx)
+{
+    gboolean needs_password = (hidden_prompt_security(ctx) != EXTRAS_MENU_AP_SECURITY_OPEN);
+
+    gtk_widget_set_visible(ctx->password_label, needs_password);
+    gtk_widget_set_visible(ctx->password_entry, needs_password);
+
+    const gchar *ssid = gtk_entry_get_text(GTK_ENTRY(ctx->ssid_entry));
+    const gchar *password = gtk_entry_get_text(GTK_ENTRY(ctx->password_entry));
+
+    gboolean valid = (ssid[0] != '\0' && strlen(ssid) <= HIDDEN_SSID_MAX_BYTES &&
+                      (!needs_password || password[0] != '\0'));
+
+    gtk_dialog_set_response_sensitive(GTK_DIALOG(ctx->dialog), GTK_RESPONSE_OK, valid);
+}
+
+static void
+on_hidden_prompt_changed(GtkWidget *widget, gpointer user_data)
+{
+    (void) widget;
+    hidden_prompt_update(user_data);
+}
+
+static void
+on_hidden_dialog_response(GtkDialog *dialog, gint response_id, gpointer user_data)
+{
+    HiddenPromptCtx *ctx = user_data;
+    ExtrasMenuPlugin *plugin = ctx->plugin;
+
+    plugin->pending_connect_prompting = FALSE;
+
+    if (response_id == GTK_RESPONSE_OK && plugin->network != NULL)
+    {
+        ExtrasMenuApSecurity security = hidden_prompt_security(ctx);
+        gboolean needs_password = (security != EXTRAS_MENU_AP_SECURITY_OPEN);
+        const gchar *ssid = gtk_entry_get_text(GTK_ENTRY(ctx->ssid_entry));
+        const gchar *password = gtk_entry_get_text(GTK_ENTRY(ctx->password_entry));
+
+        /* Same bookkeeping as on_network_row_activated() does for a click
+         * on a row (pending_connect_active has been set since the dialog
+         * opened). The password was asked for up front, so a failure goes
+         * straight to the error dialog instead of prompting again -- see
+         * extras_menu_network_ui_connect_result(). */
+        g_free(plugin->pending_connect_ssid);
+        plugin->pending_connect_ssid = g_strdup(ssid);
+        plugin->pending_connect_secured = needs_password;
+        plugin->pending_connect_security = security;
+        plugin->pending_connect_password_was_tried = TRUE;
+
+        extras_menu_network_ui_set_pill_connecting(plugin, TRUE);
+
+        /* The backend copies the password, so the dialog may go away
+         * right after. */
+        extras_menu_network_connect_hidden(plugin->network, ssid, security,
+                                            needs_password ? password : NULL,
+                                            extras_menu_network_ui_connect_result, plugin);
+    }
+    else
+    {
+        /* Cancelled (or closed with Escape / the window button): nothing
+         * was started, so let the user pick a network again. */
+        plugin->pending_connect_active = FALSE;
+    }
+
+    gtk_widget_destroy(GTK_WIDGET(dialog));
+}
+
+void
+extras_menu_network_dialogs_prompt_hidden(ExtrasMenuPlugin *plugin, GtkWindow *parent_window)
+{
+    GtkWidget *dialog = gtk_dialog_new_with_buttons(
+        "Hidden Network",
+        parent_window,
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        "_Cancel", GTK_RESPONSE_CANCEL,
+        "C_onnect", GTK_RESPONSE_OK,
+        NULL);
+
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_OK);
+    gtk_container_set_border_width(GTK_CONTAINER(dialog), 12);
+
+    GtkWidget *content_area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    GtkWidget *grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 8);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+    gtk_container_set_border_width(GTK_CONTAINER(grid), 8);
+    gtk_container_add(GTK_CONTAINER(content_area), grid);
+
+    HiddenPromptCtx *ctx = g_new0(HiddenPromptCtx, 1);
+    ctx->plugin = plugin;
+    ctx->dialog = dialog;
+
+    GtkWidget *ssid_label = gtk_label_new("Network name");
+    gtk_label_set_xalign(GTK_LABEL(ssid_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), ssid_label, 0, 0, 1, 1);
+
+    ctx->ssid_entry = gtk_entry_new();
+    gtk_entry_set_max_length(GTK_ENTRY(ctx->ssid_entry), HIDDEN_SSID_MAX_BYTES);
+    gtk_entry_set_width_chars(GTK_ENTRY(ctx->ssid_entry), 24);
+    gtk_entry_set_activates_default(GTK_ENTRY(ctx->ssid_entry), TRUE); /* Enter submits */
+    gtk_widget_set_hexpand(ctx->ssid_entry, TRUE);
+    gtk_grid_attach(GTK_GRID(grid), ctx->ssid_entry, 1, 0, 1, 1);
+
+    GtkWidget *security_label = gtk_label_new("Security");
+    gtk_label_set_xalign(GTK_LABEL(security_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), security_label, 0, 1, 1, 1);
+
+    ctx->security_combo = gtk_combo_box_text_new();
+    for (guint i = 0; i < G_N_ELEMENTS(hidden_security_choices); i++)
+    {
+        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(ctx->security_combo),
+                                        hidden_security_choices[i].label);
+    }
+    gtk_combo_box_set_active(GTK_COMBO_BOX(ctx->security_combo), 0);
+    gtk_grid_attach(GTK_GRID(grid), ctx->security_combo, 1, 1, 1, 1);
+
+    ctx->password_label = gtk_label_new("Password");
+    gtk_label_set_xalign(GTK_LABEL(ctx->password_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), ctx->password_label, 0, 2, 1, 1);
+
+    ctx->password_entry = gtk_entry_new();
+    gtk_entry_set_visibility(GTK_ENTRY(ctx->password_entry), FALSE); /* mask the password */
+    gtk_entry_set_activates_default(GTK_ENTRY(ctx->password_entry), TRUE);
+    gtk_grid_attach(GTK_GRID(grid), ctx->password_entry, 1, 2, 1, 1);
+
+    g_object_set_data_full(G_OBJECT(dialog), "extras-menu-hidden-ctx", ctx, hidden_prompt_ctx_free);
+
+    g_signal_connect(ctx->ssid_entry, "changed", G_CALLBACK(on_hidden_prompt_changed), ctx);
+    g_signal_connect(ctx->password_entry, "changed", G_CALLBACK(on_hidden_prompt_changed), ctx);
+    g_signal_connect(ctx->security_combo, "changed", G_CALLBACK(on_hidden_prompt_changed), ctx);
+
+    /* While the dialog is open this counts as a connection attempt in
+     * progress, so that a click on a network row can't start another
+     * one underneath it (see pending_connect_active in extras-menu.h);
+     * "prompting" keeps a rebuilt list from marking some row as
+     * "Connecting..." meanwhile. Both are undone in the response handler. */
+    plugin->pending_connect_active = TRUE;
+    plugin->pending_connect_prompting = TRUE;
+
+    extras_menu_dropdown_track_dialog(plugin, dialog);
+    g_signal_connect(dialog, "response", G_CALLBACK(on_hidden_dialog_response), ctx);
+
+    gtk_widget_show_all(dialog);
+    hidden_prompt_update(ctx); /* after show_all(), which shows the password row again */
 }
 
 /* Colour used for a security scheme's badge in the details dialog,

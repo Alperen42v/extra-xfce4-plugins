@@ -304,6 +304,17 @@ struct _ExtrasMenuPlugin
      * the pill widget wasn't found. Appended last, like the fields
      * above. */
     ExtrasMenuCaffeine *caffeine;
+
+    /* Wi-Fi list extras (network/network-ui.c). network_scanning follows
+     * the network backend's scan state and drives the "Scanning..." note
+     * at the bottom of the Wi-Fi list. network_active_signal is the signal
+     * strength (0-100) of the Wi-Fi network we are connected to, valid
+     * while network_active_signal_known is TRUE; the panel button's
+     * network icon uses it to show the signal bars (system-status.c).
+     * Appended last, like the fields above. */
+    gboolean network_scanning;
+    gboolean network_active_signal_known;
+    gint network_active_signal;
 };
 
 struct _ExtrasMenuPluginClass

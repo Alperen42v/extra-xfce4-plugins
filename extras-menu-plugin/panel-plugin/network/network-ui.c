@@ -10,6 +10,31 @@
 #include "bluetooth/bluetooth-ui.h"
 #include "dropdown.h"
 #include "system-status.h"
+#include "popover.h"
+
+/* Marks the "Connect to hidden network..." row at the top of the list, so
+ * the code that walks the rows can tell it from the access point rows. */
+#define HIDDEN_ROW_KEY "extras-menu-hidden-network-row"
+
+/* Shows the "Scanning..." note over the bottom of the Wi-Fi list while a
+ * scan is running -- but only while the list is open, since the note
+ * sits at the bottom edge of the revealer, which has no height (and so
+ * no bottom edge worth drawing at) when closed. Called whenever either
+ * of the two changes. */
+static void
+update_scan_indicator(ExtrasMenuPlugin *plugin)
+{
+    if (plugin->network_revealer == NULL)
+        return;
+
+    GtkWidget *indicator = g_object_get_data(G_OBJECT(plugin->network_revealer),
+                                              EXTRAS_MENU_SCAN_INDICATOR_KEY);
+    if (indicator == NULL)
+        return;
+
+    gboolean open = gtk_revealer_get_reveal_child(GTK_REVEALER(plugin->network_revealer));
+    gtk_widget_set_visible(indicator, plugin->network_scanning && open);
+}
 
 /* Opens/closes the Wi-Fi list revealer and keeps the chevron's
  * direction in step with it (pan-down while open, pan-end while
@@ -26,6 +51,8 @@ extras_menu_network_ui_set_list_open(ExtrasMenuPlugin *plugin, gboolean open)
                                       open ? "pan-down-symbolic" : "pan-end-symbolic",
                                       GTK_ICON_SIZE_BUTTON);
     }
+
+    update_scan_indicator(plugin);
 }
 
 /* Applies a network status (kind + IP) to the pill's label/icon.
@@ -97,6 +124,15 @@ on_network_status_changed(ExtrasMenuNetworkKind kind, const gchar *ip_address, g
     g_free(plugin->network_last_ip_address);
     plugin->network_last_ip_address = ip_address != NULL ? g_strdup(ip_address) : NULL;
     plugin->network_has_status = TRUE;
+
+    /* The signal strength belongs to the Wi-Fi connection: once that is
+     * no longer the one we are on, it must not linger and show up again
+     * later with a stale value. The next list update brings the new one. */
+    if (kind != EXTRAS_MENU_NETWORK_KIND_WIFI)
+    {
+        plugin->network_active_signal_known = FALSE;
+        plugin->network_active_signal = 0;
+    }
 
     extras_menu_system_status_update_network_icon(plugin);
     apply_network_status(plugin, kind);
@@ -343,6 +379,16 @@ on_network_row_activated(GtkListBox *list_box, GtkListBoxRow *row, gpointer user
     ExtrasMenuPlugin *plugin = EXTRAS_MENU_PLUGIN(user_data);
     (void) list_box;
 
+    /* The "Connect to hidden network..." row at the top: it has no SSID
+     * of its own, it asks for one. Like the network rows it does nothing
+     * while a connection attempt is running. */
+    if (g_object_get_data(G_OBJECT(row), HIDDEN_ROW_KEY) != NULL)
+    {
+        if (!plugin->pending_connect_active)
+            extras_menu_network_dialogs_prompt_hidden(plugin, GTK_WINDOW(plugin->popover));
+        return;
+    }
+
     const gchar *ssid = g_object_get_data(G_OBJECT(row), "extras-menu-ssid");
     gboolean secured = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(row), "extras-menu-secured"));
 
@@ -379,11 +425,12 @@ on_network_row_activated(GtkListBox *list_box, GtkListBoxRow *row, gpointer user
     extras_menu_network_connect(plugin->network, ssid, NULL, secured, extras_menu_network_ui_connect_result, plugin);
 }
 
-/* The row's signal icon for a strength. Only these four steps are
- * visible, which is also what decides whether the list has changed in
- * a way worth rebuilding (see list_signature()). */
-static const gchar *
-strength_icon_name(gint8 strength)
+/* The signal icon for a strength. Only these four steps are visible,
+ * which is also what decides whether the list has changed in a way
+ * worth rebuilding (see list_signature()). Public because the panel
+ * button's network icon shows the same bars (see system-status.c). */
+const gchar *
+extras_menu_network_ui_signal_icon_name(gint8 strength)
 {
     if (strength < 25)
         return "network-wireless-signal-weak-symbolic";
@@ -406,7 +453,7 @@ make_network_row(const ExtrasMenuAccessPoint *ap)
     GtkWidget *row_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_container_set_border_width(GTK_CONTAINER(row_box), 6);
 
-    const gchar *strength_icon = strength_icon_name(ap->strength);
+    const gchar *strength_icon = extras_menu_network_ui_signal_icon_name(ap->strength);
 
     GtkWidget *signal_icon = gtk_image_new_from_icon_name(strength_icon, GTK_ICON_SIZE_BUTTON);
     gtk_box_pack_start(GTK_BOX(row_box), signal_icon, FALSE, FALSE, 0);
@@ -450,6 +497,79 @@ make_network_row(const ExtrasMenuAccessPoint *ap)
     return row;
 }
 
+/* The row at the very top of the list that starts connecting to a
+ * hidden network: a green plus and "Connect to hidden network...".
+ * Clicking it is handled in on_network_row_activated(). It belongs to no
+ * access point, so it carries no SSID, details or status label. */
+static GtkWidget *
+make_hidden_network_row(void)
+{
+    /* The plus is a symbolic icon, which takes its colour from the CSS
+     * "color" of the widget. The rest of the dropdown's styling is in
+     * popover.c and leaves colours to the theme; this green is meant to
+     * stand out, so it is set here, once, for just this icon. */
+    static GtkCssProvider *green_provider = NULL;
+
+    if (green_provider == NULL)
+    {
+        green_provider = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(green_provider,
+                                         ".extras-menu-hidden-network-icon { color: #2ecc71; }",
+                                         -1, NULL);
+    }
+
+    GtkWidget *row_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_container_set_border_width(GTK_CONTAINER(row_box), 6);
+
+    GtkWidget *plus_icon = gtk_image_new_from_icon_name("list-add-symbolic", GTK_ICON_SIZE_BUTTON);
+    GtkStyleContext *icon_context = gtk_widget_get_style_context(plus_icon);
+    gtk_style_context_add_class(icon_context, "extras-menu-hidden-network-icon");
+    gtk_style_context_add_provider(icon_context, GTK_STYLE_PROVIDER(green_provider),
+                                    GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    gtk_box_pack_start(GTK_BOX(row_box), plus_icon, FALSE, FALSE, 0);
+
+    GtkWidget *label = gtk_label_new("Connect to hidden network\xE2\x80\xA6"); /* "...network…" */
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0);
+    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+    gtk_box_pack_start(GTK_BOX(row_box), label, TRUE, TRUE, 0);
+
+    GtkWidget *row = gtk_list_box_row_new();
+    gtk_container_add(GTK_CONTAINER(row), row_box);
+    g_object_set_data(G_OBJECT(row), HIDDEN_ROW_KEY, GINT_TO_POINTER(1));
+
+    gtk_widget_show_all(row);
+    return row;
+}
+
+/* Remembers the signal strength of the network we are connected to (or
+ * that there is none) and refreshes the panel button's icon when it
+ * changed. Runs on every list update, including the ones that leave the
+ * rows alone: the icon must not depend on the list being rebuilt. */
+static void
+update_active_signal(ExtrasMenuPlugin *plugin, gboolean wifi_available,
+                     const ExtrasMenuAccessPoint *aps, guint count)
+{
+    gboolean known = FALSE;
+    gint strength = 0;
+
+    for (guint i = 0; wifi_available && i < count; i++)
+    {
+        if (aps[i].is_active)
+        {
+            known = TRUE;
+            strength = aps[i].strength;
+            break;
+        }
+    }
+
+    if (known == plugin->network_active_signal_known && strength == plugin->network_active_signal)
+        return;
+
+    plugin->network_active_signal_known = known;
+    plugin->network_active_signal = strength;
+    extras_menu_system_status_update_network_icon(plugin);
+}
+
 /* What the rows show, in order: SSID, signal step, lock, connected --
  * plus the security scheme a click acts on. Two lists with the same
  * signature look and behave the same. Kept on the list box as object
@@ -464,7 +584,7 @@ list_signature(const ExtrasMenuAccessPoint *aps, guint count)
     for (guint i = 0; i < count; i++)
     {
         g_string_append_printf(signature, "%s\x1f%s\x1f%d\x1f%d\x1f%d\x1e",
-                               aps[i].ssid, strength_icon_name(aps[i].strength),
+                               aps[i].ssid, extras_menu_network_ui_signal_icon_name(aps[i].strength),
                                aps[i].secured ? 1 : 0, aps[i].is_active ? 1 : 0,
                                (gint) aps[i].security);
     }
@@ -480,10 +600,16 @@ static gboolean
 refresh_row_details(GtkWidget *list_box, const ExtrasMenuAccessPoint *aps, guint count)
 {
     GList *rows = gtk_container_get_children(GTK_CONTAINER(list_box));
-    gboolean ok = (g_list_length(rows) == count);
+
+    /* The hidden-network row comes first and belongs to no access point. */
+    GList *first = rows;
+    if (first != NULL && g_object_get_data(G_OBJECT(first->data), HIDDEN_ROW_KEY) != NULL)
+        first = first->next;
+
+    gboolean ok = (g_list_length(first) == count);
     guint i = 0;
 
-    for (GList *l = rows; ok && l != NULL; l = l->next, i++)
+    for (GList *l = first; ok && l != NULL; l = l->next, i++)
     {
         const gchar *row_ssid = g_object_get_data(G_OBJECT(l->data), "extras-menu-ssid");
 
@@ -516,6 +642,9 @@ on_network_list_changed(gboolean wifi_available, const ExtrasMenuAccessPoint *ap
 {
     ExtrasMenuPlugin *plugin = EXTRAS_MENU_PLUGIN(user_data);
 
+    /* Before anything else, and whether or not the rows get rebuilt below. */
+    update_active_signal(plugin, wifi_available, aps, count);
+
     if (plugin->network_list_box == NULL)
         return;
 
@@ -545,6 +674,10 @@ on_network_list_changed(gboolean wifi_available, const ExtrasMenuAccessPoint *ap
     if (!wifi_available)
         return;
 
+    /* "Connect to hidden network..." always sits first, even with no
+     * network in range -- that is when one is most likely to be needed. */
+    gtk_list_box_insert(GTK_LIST_BOX(plugin->network_list_box), make_hidden_network_row(), -1);
+
     for (guint i = 0; i < count; i++)
     {
         GtkWidget *row = make_network_row(&aps[i]);
@@ -561,6 +694,17 @@ on_network_list_changed(gboolean wifi_available, const ExtrasMenuAccessPoint *ap
      * shows nothing, as set by extras_menu_network_ui_connect_result()). */
     if (plugin->pending_connect_active && !plugin->pending_connect_prompting)
         extras_menu_network_ui_set_row_status(plugin, plugin->pending_connect_ssid, "Connecting\xE2\x80\xA6"); /* "Connecting…" */
+}
+
+/* Called by the network backend when a scan starts or finishes (see
+ * ExtrasMenuNetworkScanStateChangedFunc). */
+static void
+on_network_scan_state_changed(gboolean scanning, gpointer user_data)
+{
+    ExtrasMenuPlugin *plugin = EXTRAS_MENU_PLUGIN(user_data);
+
+    plugin->network_scanning = scanning;
+    update_scan_indicator(plugin);
 }
 
 /* Creates the SSID -> row lookup, starts the network backend and wires the
@@ -583,7 +727,8 @@ extras_menu_network_ui_attach(ExtrasMenuPlugin *plugin)
      * Ethernet info dialog); clicking a network row connects to it. --- */
     plugin->network = extras_menu_network_new(on_network_list_changed,
                                                on_network_status_changed,
-                                               on_wifi_enabled_changed, plugin);
+                                               on_wifi_enabled_changed,
+                                               on_network_scan_state_changed, plugin);
 
     /* Catch up on any status the backend already reported before
      * these widgets existed -- see network_has_status/

@@ -157,6 +157,14 @@ struct _ExtrasMenuNetwork
     gchar *last_status_ip;
     gboolean wifi_enabled_reported;
     gboolean last_wifi_enabled;
+
+    /* Scan state, as told to scan_state_changed_callback (see network.c).
+     * scan_timeout_source_id is the timer that ends "scanning" if
+     * NetworkManager never reports the scan as finished (0 = none). */
+    ExtrasMenuNetworkScanStateChangedFunc scan_state_changed_callback;
+    gpointer scan_state_changed_user_data;
+    gboolean scanning;
+    guint scan_timeout_source_id;
 };
 
 /* A cancelled GDBus call still runs its callback, with this error.

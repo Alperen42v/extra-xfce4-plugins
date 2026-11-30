@@ -28,6 +28,11 @@ void extras_menu_network_ui_set_row_status(ExtrasMenuPlugin *plugin, const gchar
  * attempt is running. */
 void extras_menu_network_ui_set_pill_connecting(ExtrasMenuPlugin *plugin, gboolean connecting);
 
+/* Icon name for a Wi-Fi signal strength (0-100), in four steps from
+ * weak to excellent. Used for the rows of the Wi-Fi list and for the panel
+ * button's network icon, so both always show the same bars. */
+const gchar *extras_menu_network_ui_signal_icon_name(gint8 strength);
+
 /* Result callback for extras_menu_network_connect() (user_data is the
  * ExtrasMenuPlugin). On failure it falls back to the password prompt for
  * a secured network, or shows the error. */

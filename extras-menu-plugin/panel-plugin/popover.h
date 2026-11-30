@@ -8,6 +8,12 @@
 
 G_BEGIN_DECLS
 
+/* The content constructor stores the Wi-Fi list's "Scanning..." note (a
+ * GtkLabel laid over the bottom of the list, hidden until needed) on the
+ * network revealer under this key, so that network-ui.c can show and hide
+ * it with g_object_get_data() instead of yet another out-param. */
+#define EXTRAS_MENU_SCAN_INDICATOR_KEY "extras-menu-scan-indicator"
+
 /*
  * Builds the full dropdown content: a top status bar (battery badge +
  * quick-action buttons), then the volume, brightness and microphone

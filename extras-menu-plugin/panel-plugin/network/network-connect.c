@@ -332,7 +332,8 @@ on_connect_finished(GObject *source, GAsyncResult *result, gpointer user_data)
  * see find_existing_connection_for_ssid() below, which is tried
  * first. */
 static GVariant *
-build_connection_settings(const gchar *ssid, const gchar *password, ExtrasMenuApSecurity security)
+build_connection_settings(const gchar *ssid, const gchar *password, ExtrasMenuApSecurity security,
+                          gboolean hidden)
 {
     GVariantBuilder connection_builder;
     g_variant_builder_init(&connection_builder, G_VARIANT_TYPE("a{sa{sv}}"));
@@ -352,6 +353,11 @@ build_connection_settings(const gchar *ssid, const gchar *password, ExtrasMenuAp
     g_variant_builder_add(&wifi_section, "{sv}", "ssid",
                            g_variant_new_from_bytes(G_VARIANT_TYPE("ay"), ssid_bytes, TRUE));
     g_bytes_unref(ssid_bytes);
+
+    /* A hidden network never shows up in scans, so NetworkManager only
+     * finds it if the profile says to probe for it by name. */
+    if (hidden)
+        g_variant_builder_add(&wifi_section, "{sv}", "hidden", g_variant_new_boolean(TRUE));
     g_variant_builder_add(&connection_builder, "{s@a{sv}}", "802-11-wireless",
                            g_variant_builder_end(&wifi_section));
 
@@ -419,6 +425,9 @@ typedef struct
     gchar *ssid;
     gchar *password; /* only used if no existing profile is found */
     gboolean requires_password; /* if TRUE and password is empty, refuse to create a passwordless profile */
+    gboolean hidden;            /* a new profile is marked hidden (see build_connection_settings()) */
+    ExtrasMenuApSecurity security_hint; /* what the caller says it uses; only for a network that
+                                         * isn't in the last scan. UNKNOWN = no idea */
     ExtrasMenuNetworkConnectResultFunc result_callback;
     gpointer result_user_data;
 
@@ -808,6 +817,11 @@ proceed_with_connect(FindProfileCtx *ctx, const gchar *existing_profile_path)
     ExtrasMenuApSecurity known_security = network_lookup_known_security(ctx->network, ctx->ssid);
     gboolean have_password = (ctx->password != NULL && ctx->password[0] != '\0');
 
+    /* Not in the last scan (a hidden network never is): go by what the
+     * caller said, if it said anything. */
+    if (known_security == EXTRAS_MENU_AP_SECURITY_UNKNOWN)
+        known_security = ctx->security_hint;
+
     if (existing_profile_path != NULL)
     {
         if (have_password && known_security != EXTRAS_MENU_AP_SECURITY_ENTERPRISE &&
@@ -868,7 +882,7 @@ proceed_with_connect(FindProfileCtx *ctx, const gchar *existing_profile_path)
         result_ctx->user_data = ctx->result_user_data;
 
         GVariant *connection_settings = build_connection_settings(ctx->ssid, ctx->password,
-                                                                  known_security);
+                                                                  known_security, ctx->hidden);
 
         g_dbus_connection_call(
             ctx->network->system_bus,
@@ -1001,13 +1015,18 @@ on_list_connections_finished(GObject *source, GAsyncResult *result, gpointer use
     find_profile_check_next(ctx);
 }
 
-void
-extras_menu_network_connect(ExtrasMenuNetwork *network,
-                             const gchar *ssid,
-                             const gchar *password,
-                             gboolean requires_password,
-                             ExtrasMenuNetworkConnectResultFunc result_callback,
-                             gpointer result_user_data)
+/* What extras_menu_network_connect() and
+ * extras_menu_network_connect_hidden() (at the end of this file) have in
+ * common. */
+static void
+start_connect(ExtrasMenuNetwork *network,
+              const gchar *ssid,
+              const gchar *password,
+              gboolean requires_password,
+              gboolean hidden,
+              ExtrasMenuApSecurity security_hint,
+              ExtrasMenuNetworkConnectResultFunc result_callback,
+              gpointer result_user_data)
 {
     if (network == NULL || network->system_bus == NULL || network->wifi_device_path == NULL || ssid == NULL)
     {
@@ -1029,6 +1048,8 @@ extras_menu_network_connect(ExtrasMenuNetwork *network,
     ctx->ssid = g_strdup(ssid);
     ctx->password = password != NULL ? g_strdup(password) : NULL;
     ctx->requires_password = requires_password;
+    ctx->hidden = hidden;
+    ctx->security_hint = security_hint;
     ctx->result_callback = result_callback;
     ctx->result_user_data = result_user_data;
 
@@ -1043,4 +1064,32 @@ extras_menu_network_connect(ExtrasMenuNetwork *network,
         G_DBUS_CALL_FLAGS_NONE,
         -1, network->cancellable,
         on_list_connections_finished, ctx);
+}
+
+void
+extras_menu_network_connect(ExtrasMenuNetwork *network,
+                             const gchar *ssid,
+                             const gchar *password,
+                             gboolean requires_password,
+                             ExtrasMenuNetworkConnectResultFunc result_callback,
+                             gpointer result_user_data)
+{
+    start_connect(network, ssid, password, requires_password, FALSE,
+                  EXTRAS_MENU_AP_SECURITY_UNKNOWN, result_callback, result_user_data);
+}
+
+void
+extras_menu_network_connect_hidden(ExtrasMenuNetwork *network,
+                                    const gchar *ssid,
+                                    ExtrasMenuApSecurity security,
+                                    const gchar *password,
+                                    ExtrasMenuNetworkConnectResultFunc result_callback,
+                                    gpointer result_user_data)
+{
+    gboolean have_password = (password != NULL && password[0] != '\0');
+    gboolean requires_password = network_security_needs_password(security, have_password);
+
+    /* An open network has no use for a password, whatever was passed. */
+    start_connect(network, ssid, requires_password ? password : NULL, requires_password, TRUE,
+                  security, result_callback, result_user_data);
 }

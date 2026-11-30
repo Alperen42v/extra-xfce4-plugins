@@ -126,6 +126,16 @@ static const gchar *EXTRAS_MENU_CSS =
     ".extras-menu-list-box {"
     "  background: none;"
     "}"
+    /* The Scanning... note laid over the bottom of the Wi-Fi list: a
+     * small translucent pill, so it reads as a passing note on top of the
+     * rows rather than as part of the list. */
+    ".extras-menu-scan-indicator {"
+    "  border-radius: 12px;"
+    "  padding: 3px 12px;"
+    "  background-color: alpha(@theme_bg_color, 0.85);"
+    "  color: alpha(@theme_fg_color, 0.75);"
+    "  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);"
+    "}"
     /* Split pill (network toggle + expand chevron): the outer box just
      * clips its two children into one pill-shaped silhouette. The
      * children's own halves of the border-radius (below) create the
@@ -1017,7 +1027,28 @@ extras_menu_popover_content_new(GtkWidget **battery_label, GtkWidget **battery_i
      * caller keeps at most one of them open at a time. --- */
     GtkWidget *wifi_list = NULL;
     GtkWidget *wifi_revealer = extras_menu_make_list_revealer(&wifi_list);
-    gtk_box_pack_start(GTK_BOX(root), wifi_revealer, FALSE, FALSE, 0);
+
+    /* "Scanning..." note over the bottom of the Wi-Fi list. The overlay
+     * wraps the revealer itself (not the list inside it), so the
+     * revealer -> scrolled window -> list box chain stays as it was.
+     * The note is hidden until network-ui.c shows it, and clicks pass
+     * through it to the rows underneath. */
+    GtkWidget *wifi_overlay = gtk_overlay_new();
+    gtk_container_add(GTK_CONTAINER(wifi_overlay), wifi_revealer);
+
+    GtkWidget *scan_indicator = gtk_label_new("Scanning\xE2\x80\xA6");
+    extras_menu_apply_css(scan_indicator);
+    gtk_style_context_add_class(gtk_widget_get_style_context(scan_indicator),
+                                 "extras-menu-scan-indicator");
+    gtk_widget_set_halign(scan_indicator, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(scan_indicator, GTK_ALIGN_END);
+    gtk_widget_set_margin_bottom(scan_indicator, 8);
+    gtk_widget_set_no_show_all(scan_indicator, TRUE); /* so show_all() below leaves it hidden */
+    gtk_overlay_add_overlay(GTK_OVERLAY(wifi_overlay), scan_indicator);
+    gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(wifi_overlay), scan_indicator, TRUE);
+    g_object_set_data(G_OBJECT(wifi_revealer), EXTRAS_MENU_SCAN_INDICATOR_KEY, scan_indicator);
+
+    gtk_box_pack_start(GTK_BOX(root), wifi_overlay, FALSE, FALSE, 0);
 
     if (network_revealer != NULL)
         *network_revealer = wifi_revealer;

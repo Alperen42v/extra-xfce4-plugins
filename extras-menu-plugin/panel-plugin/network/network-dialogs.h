@@ -35,6 +35,14 @@ void extras_menu_network_ap_details_free(gpointer data);
 void extras_menu_network_dialogs_prompt_password(ExtrasMenuPlugin *plugin, const gchar *ssid,
                                                   GtkWindow *parent_window);
 
+/* Asks for the name, security and password of a hidden network with a
+ * small modal dialog and returns immediately; the connect attempt (or the
+ * cancel handling) happens once the user answers. Starts the attempt
+ * through the same result handling as a click on a network row, so the
+ * pill's spinner and the error dialog work the same. parent_window
+ * anchors the dialog. */
+void extras_menu_network_dialogs_prompt_hidden(ExtrasMenuPlugin *plugin, GtkWindow *parent_window);
+
 /* "button-press-event" handler for the Wi-Fi list box: a right-click on a
  * row opens a menu to forget the network or show its details. user_data
  * is the ExtrasMenuPlugin. Each row must carry an
