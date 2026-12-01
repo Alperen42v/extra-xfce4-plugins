@@ -23,13 +23,31 @@
  * -- leaving the dialog parented to a hidden window. extras_menu_dropdown_track_dialog()
  * counts open dialogs so the focus-out handler can ignore focus moving
  * to one of them, and gives focus back to the dropdown once the last
- * one is gone so click-away-to-close works again. */
+ * one is gone so click-away-to-close works again.
+ *
+ * The dialogs are parented to the dropdown, which is a GTK_WINDOW_POPUP
+ * the window manager does not manage, so the window manager has nothing
+ * to place or stack them by. Left alone they open wherever its default
+ * policy puts them -- near the pointer, which is by the panel -- and the
+ * panel, which lives in a layer above ordinary windows, can cover them
+ * completely. A dialog that can't be seen can't be answered, and a modal
+ * one even blocks the panel button that would close the dropdown. So
+ * track_dialog() also puts every dialog in the middle of the screen,
+ * above other windows, raises it when it appears and makes it non-modal;
+ * and closing the dropdown (the panel button, a quick action, ...)
+ * answers and closes every dialog still open, so none is ever left
+ * stranded without its dropdown. */
+
+/* Set on every tracked dialog; its value is the plugin it belongs to. */
+#define TRACKED_DIALOG_KEY "extras-menu-tracked-dialog-owner"
 
 static void
 on_tracked_dialog_destroyed(GtkWidget *dialog, gpointer user_data)
 {
     ExtrasMenuPlugin *plugin = EXTRAS_MENU_PLUGIN(user_data);
-    (void) dialog;
+
+    /* No longer one of the dropdown's: close_tracked_dialogs() goes by this. */
+    g_object_set_data(G_OBJECT(dialog), TRACKED_DIALOG_KEY, NULL);
 
     if (plugin->open_dialog_count > 0)
         plugin->open_dialog_count--;
@@ -41,11 +59,67 @@ on_tracked_dialog_destroyed(GtkWidget *dialog, gpointer user_data)
     }
 }
 
+/* Raises the dialog and gives it focus every time it appears, so it does
+ * not open behind the panel or behind the dropdown. */
+static void
+on_tracked_dialog_mapped(GtkWidget *dialog, gpointer user_data)
+{
+    (void) user_data;
+    gtk_window_present(GTK_WINDOW(dialog));
+}
+
 void
 extras_menu_dropdown_track_dialog(ExtrasMenuPlugin *plugin, GtkWidget *dialog)
 {
+    GtkWindow *window = GTK_WINDOW(dialog);
+
     plugin->open_dialog_count++;
     g_signal_connect(dialog, "destroy", G_CALLBACK(on_tracked_dialog_destroyed), plugin);
+    g_object_set_data(G_OBJECT(dialog), TRACKED_DIALOG_KEY, plugin);
+
+    /* Never modal: a modal dialog that ends up unseen would also block the
+     * panel button, the one way left to close the dropdown. The code that
+     * opens a dialog already guards against a second attempt while one is
+     * open (see pending_connect_active in extras-menu.h). */
+    gtk_window_set_modal(window, FALSE);
+
+    /* In the middle of the screen, which is nowhere near a panel at an
+     * edge, and above the other windows. */
+    gtk_window_set_position(window, GTK_WIN_POS_CENTER);
+    gtk_window_set_keep_above(window, TRUE);
+    g_signal_connect_after(dialog, "map", G_CALLBACK(on_tracked_dialog_mapped), NULL);
+}
+
+/* Answers and closes every dialog still open that belongs to this plugin.
+ * Answering first (as if the user had closed it with the window button)
+ * lets the code that opened the dialog undo what it set up -- a pending
+ * connection attempt, say; destroying it outright would leave that
+ * stuck. A dialog whose handler doesn't close it is destroyed afterwards. */
+static void
+close_tracked_dialogs(ExtrasMenuPlugin *plugin)
+{
+    GList *windows = gtk_window_list_toplevels();
+
+    /* Answering a dialog can destroy it, and others with it. */
+    for (GList *l = windows; l != NULL; l = l->next)
+        g_object_ref(l->data);
+
+    for (GList *l = windows; l != NULL; l = l->next)
+    {
+        GtkWidget *window = l->data;
+
+        if (g_object_get_data(G_OBJECT(window), TRACKED_DIALOG_KEY) != plugin)
+            continue;
+
+        if (GTK_IS_DIALOG(window))
+            gtk_dialog_response(GTK_DIALOG(window), GTK_RESPONSE_DELETE_EVENT);
+
+        /* Still there? (Destroying clears the mark, see on_tracked_dialog_destroyed().) */
+        if (g_object_get_data(G_OBJECT(window), TRACKED_DIALOG_KEY) == plugin)
+            gtk_widget_destroy(window);
+    }
+
+    g_list_free_full(windows, g_object_unref);
 }
 
 /* Response handler for dialogs that only need to go away when answered. */
@@ -364,6 +438,10 @@ on_dropdown_hidden(GtkWidget *widget, ExtrasMenuPlugin *plugin)
 {
     (void) widget;
     release_dropdown_input(plugin);
+
+    /* A dialog belongs to the dropdown it was opened from; with that gone
+     * it would only be left open with nothing to go back to. */
+    close_tracked_dialogs(plugin);
 
     /* Nothing is holding the panel up any more: it may hide again. */
     set_panel_autohide_blocked(plugin, FALSE);

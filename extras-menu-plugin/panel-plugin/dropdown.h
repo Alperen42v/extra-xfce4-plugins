@@ -29,9 +29,16 @@ void extras_menu_dropdown_destroy(ExtrasMenuPlugin *plugin);
 void extras_menu_dropdown_close(gpointer user_data);
 
 /* Every dialog the dropdown opens must be registered here right after it
- * is created, so that focus moving to the dialog doesn't close the
- * dropdown it is parented to. When the last dialog is gone, focus goes
- * back to the dropdown. */
+ * is created (and before it is shown), so that focus moving to the dialog
+ * doesn't close the dropdown it is parented to. When the last dialog is
+ * gone, focus goes back to the dropdown.
+ *
+ * This also makes sure the dialog can be seen and answered: it is put in
+ * the middle of the screen, above other windows (the panel would
+ * otherwise cover it), raised when shown, and made non-modal whatever the
+ * caller asked for. And when the dropdown closes, the dialog is answered
+ * with GTK_RESPONSE_DELETE_EVENT and closed, so a "response" handler must
+ * cope with that, as it must with the user closing the window. */
 void extras_menu_dropdown_track_dialog(ExtrasMenuPlugin *plugin, GtkWidget *dialog);
 
 /* "response" handler for dialogs that only need to go away when answered. */

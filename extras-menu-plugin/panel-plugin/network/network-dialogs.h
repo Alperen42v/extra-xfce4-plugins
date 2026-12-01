@@ -29,14 +29,14 @@ typedef struct
 ExtrasMenuNetworkApDetails *extras_menu_network_ap_details_new(const ExtrasMenuAccessPoint *ap);
 void extras_menu_network_ap_details_free(gpointer data);
 
-/* Prompts for a Wi-Fi password with a small modal dialog and returns
+/* Prompts for a Wi-Fi password with a small dialog and returns
  * immediately; the connect attempt (or the cancel handling) happens once
  * the user answers. parent_window anchors the dialog. */
 void extras_menu_network_dialogs_prompt_password(ExtrasMenuPlugin *plugin, const gchar *ssid,
                                                   GtkWindow *parent_window);
 
 /* Asks for the name, security and password of a hidden network with a
- * small modal dialog and returns immediately; the connect attempt (or the
+ * small dialog and returns immediately; the connect attempt (or the
  * cancel handling) happens once the user answers. Starts the attempt
  * through the same result handling as a click on a network row, so the
  * pill's spinner and the error dialog work the same. parent_window

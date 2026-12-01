@@ -116,7 +116,7 @@ extras_menu_network_dialogs_prompt_password(ExtrasMenuPlugin *plugin, const gcha
     GtkWidget *dialog = gtk_dialog_new_with_buttons(
         "Wi-Fi Password",
         parent_window,
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_DIALOG_DESTROY_WITH_PARENT, /* not modal: see extras_menu_dropdown_track_dialog() */
         "_Cancel", GTK_RESPONSE_CANCEL,
         "C_onnect", GTK_RESPONSE_OK,
         NULL);
@@ -278,7 +278,7 @@ extras_menu_network_dialogs_prompt_hidden(ExtrasMenuPlugin *plugin, GtkWindow *p
     GtkWidget *dialog = gtk_dialog_new_with_buttons(
         "Hidden Network",
         parent_window,
-        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_DIALOG_DESTROY_WITH_PARENT, /* not modal: see extras_menu_dropdown_track_dialog() */
         "_Cancel", GTK_RESPONSE_CANCEL,
         "C_onnect", GTK_RESPONSE_OK,
         NULL);
