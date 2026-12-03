@@ -20,3 +20,4 @@ out/
 
 # Ai / LLM
 *.patch
+*.orig
