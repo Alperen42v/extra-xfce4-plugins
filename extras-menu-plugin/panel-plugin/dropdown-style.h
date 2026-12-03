@@ -9,7 +9,7 @@ G_BEGIN_DECLS
  * Gives the dropdown the panel's own background: its color and its
  * transparency, as a flat color (no gradient or image), so the menu looks
  * like a piece of the panel rather than a window in the theme's colors.
- * The Wi-Fi and Bluetooth lists get a darker shade of that color.
+ * The Wi-Fi, Bluetooth and VPN lists get a darker shade of that color.
  *
  * Where the color comes from: the panel paints the same background
  * behind its plugins in the window the plugin lives in. That is the
@@ -25,7 +25,7 @@ G_BEGIN_DECLS
  * instead, so the menu always stays readable.
  *
  * Attach it once the dropdown's content exists (it needs the content and
- * the two lists); it adds a stylesheet to them and watches the panel. The
+ * three lists); it adds a stylesheet to them and watches the panel. The
  * rest of the look (padding, rounded corners) stays in popover.c.
  */
 void extras_menu_dropdown_style_attach(ExtrasMenuPlugin *plugin);

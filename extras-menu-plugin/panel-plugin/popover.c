@@ -1,5 +1,6 @@
 #include "popover.h"
 #include "pills/caffeine.h"
+#include "pills/vpn.h"
 #include "preferences/pill-layout-config.h"
 #include "preferences/slider-layout-config.h"
 #include "microphone.h"
@@ -22,6 +23,24 @@
 #define MIC_SCALE_KEY  "extras-menu-mic-scale"
 #define MIC_BUTTON_KEY "extras-menu-mic-button"
 #define MIC_ICON_KEY   "extras-menu-mic-icon"
+
+/* The VPN pill and its list carry their working parts together, on the
+ * root content widget, so extras_menu_popover_get_vpn() can hand them out
+ * without the content constructor needing nine more out-params. */
+#define VPN_PARTS_KEY "extras-menu-vpn-parts"
+
+typedef struct
+{
+    GtkWidget *pill;
+    GtkWidget *toggle;
+    GtkWidget *label;
+    GtkWidget *expand_button;
+    GtkWidget *chevron;
+    GtkWidget *icon_stack;
+    GtkWidget *spinner;
+    GtkWidget *revealer;
+    GtkWidget *list_box;
+} VpnParts;
 
 /*
  * All shape/spacing styling lives here. Colors are intentionally left
@@ -788,6 +807,41 @@ extras_menu_popover_set_pill_order(GtkWidget *content, const GPtrArray *layout)
 }
 
 gboolean
+extras_menu_popover_get_vpn(GtkWidget *content, GtkWidget **pill, GtkWidget **toggle,
+                             GtkWidget **label, GtkWidget **expand_button,
+                             GtkWidget **expand_chevron, GtkWidget **icon_stack,
+                             GtkWidget **spinner, GtkWidget **revealer, GtkWidget **list_box)
+{
+    if (content == NULL)
+        return FALSE;
+
+    const VpnParts *parts = g_object_get_data(G_OBJECT(content), VPN_PARTS_KEY);
+    if (parts == NULL)
+        return FALSE;
+
+    if (pill != NULL)
+        *pill = parts->pill;
+    if (toggle != NULL)
+        *toggle = parts->toggle;
+    if (label != NULL)
+        *label = parts->label;
+    if (expand_button != NULL)
+        *expand_button = parts->expand_button;
+    if (expand_chevron != NULL)
+        *expand_chevron = parts->chevron;
+    if (icon_stack != NULL)
+        *icon_stack = parts->icon_stack;
+    if (spinner != NULL)
+        *spinner = parts->spinner;
+    if (revealer != NULL)
+        *revealer = parts->revealer;
+    if (list_box != NULL)
+        *list_box = parts->list_box;
+
+    return TRUE;
+}
+
+gboolean
 extras_menu_popover_get_microphone(GtkWidget *content, GtkWidget **scale,
                                     GtkWidget **mute_button, GtkWidget **icon)
 {
@@ -971,6 +1025,19 @@ extras_menu_popover_content_new(GtkWidget **battery_label, GtkWidget **battery_i
     if (bluetooth_expand_chevron != NULL)
         *bluetooth_expand_chevron = bluetooth_chevron;
 
+    /* VPN: a split pill like Bluetooth's. pills/vpn.c wires it up. Its
+     * label always says "VPN", like the Wi-Fi pill always says "Wi-Fi"
+     * whatever network it is on: a VPN's name can be as long as the user
+     * likes, and a label asks for the width of its whole text, so showing
+     * it here stretched the pill and with it the whole dropdown. The name
+     * is in the pill's tooltip and in the list. */
+    VpnParts *vpn_parts = g_new0(VpnParts, 1);
+    vpn_parts->pill = extras_menu_make_split_pill("network-vpn-symbolic", "VPN",
+                                                   &vpn_parts->toggle, &vpn_parts->label, NULL,
+                                                   &vpn_parts->expand_button, &vpn_parts->chevron,
+                                                   &vpn_parts->icon_stack, &vpn_parts->spinner);
+    g_object_set_data_full(G_OBJECT(root), VPN_PARTS_KEY, vpn_parts, g_free);
+
     GtkWidget *balanced = extras_menu_make_pill_toggle("weather-clear-symbolic", "Balanced", FALSE, FALSE);
 
     GtkWidget *dark_mode = extras_menu_make_pill_toggle("weather-clear-night-symbolic", "Dark Mode", FALSE, FALSE);
@@ -993,6 +1060,7 @@ extras_menu_popover_content_new(GtkWidget **battery_label, GtkWidget **battery_i
         { dark_mode, EXTRAS_MENU_PILL_DARK_MODE },
         { airplane,  EXTRAS_MENU_PILL_AIRPLANE  },
         { caffeine,  EXTRAS_MENU_PILL_CAFFEINE  },
+        { vpn_parts->pill, EXTRAS_MENU_PILL_VPN },
     };
 
     for (guint i = 0; i < G_N_ELEMENTS(pill_widgets); i++)
@@ -1063,6 +1131,13 @@ extras_menu_popover_content_new(GtkWidget **battery_label, GtkWidget **battery_i
         *bluetooth_revealer = bluetooth_reveal;
     if (bluetooth_list_box != NULL)
         *bluetooth_list_box = bluetooth_list;
+
+    /* The VPN list, under the other two. Like them it is opened by the
+     * chevron on its own pill, and only one of the three is open at a
+     * time (pills/vpn.c sees to that for its own). */
+    GtkWidget *vpn_reveal = extras_menu_make_list_revealer(&vpn_parts->list_box);
+    vpn_parts->revealer = vpn_reveal;
+    gtk_box_pack_start(GTK_BOX(root), vpn_reveal, FALSE, FALSE, 0);
 
     gtk_widget_show_all(root);
     /* The revealer's child (scrolled/list_box) was just made visible

@@ -15,6 +15,7 @@
 #include "pills/dark-mode.h"
 #include "pills/night-light.h"
 #include "pills/power-profile.h"
+#include "pills/vpn.h"
 
 G_BEGIN_DECLS
 
@@ -315,6 +316,12 @@ struct _ExtrasMenuPlugin
     gboolean network_scanning;
     gboolean network_active_signal_known;
     gint network_active_signal;
+
+    /* The VPN pill and its list (pills/vpn.c). Owns its own state and holds
+     * on to the pill's widgets itself, so this one pointer is all that is
+     * needed here. NULL if the dropdown has no VPN pill. Appended last,
+     * like the fields above. */
+    ExtrasMenuVpn *vpn;
 };
 
 struct _ExtrasMenuPluginClass

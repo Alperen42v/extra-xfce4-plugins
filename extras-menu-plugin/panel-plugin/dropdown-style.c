@@ -11,6 +11,7 @@
  */
 
 #include "dropdown-style.h"
+#include "popover.h"
 
 /* The lists are this much darker than the dropdown itself
  * (see shade() in the CSS: 0.7 = 30% darker). */
@@ -175,13 +176,13 @@ add_provider_to(ExtrasMenuDropdownStyle *style, GtkWidget *widget)
 }
 
 /* The part that doesn't depend on the plugin struct: `content` is the
- * dropdown's root box and the lists the scrolled windows of the Wi-Fi and
- * Bluetooth lists. A stylesheet added to a widget only reaches that
- * widget, not its children, so each of these gets it directly. Any of
- * the lists may be NULL. */
+ * dropdown's root box and the lists the scrolled windows of the Wi-Fi,
+ * Bluetooth and VPN lists. A stylesheet added to a widget only reaches
+ * that widget, not its children, so each of these gets it directly. Any
+ * of the lists may be NULL. */
 static ExtrasMenuDropdownStyle *
 style_new(GtkWidget *anchor, GtkWidget *popover, GtkWidget *content,
-          GtkWidget *wifi_list, GtkWidget *bluetooth_list)
+          GtkWidget *wifi_list, GtkWidget *bluetooth_list, GtkWidget *vpn_list)
 {
     ExtrasMenuDropdownStyle *style = g_new0(ExtrasMenuDropdownStyle, 1);
 
@@ -192,6 +193,7 @@ style_new(GtkWidget *anchor, GtkWidget *popover, GtkWidget *content,
     add_provider_to(style, content);
     add_provider_to(style, wifi_list);
     add_provider_to(style, bluetooth_list);
+    add_provider_to(style, vpn_list);
 
     /* Right away, with whatever is known now: the theme's color if the
      * plugin isn't in its window yet. */
@@ -234,9 +236,18 @@ extras_menu_dropdown_style_attach(ExtrasMenuPlugin *plugin)
     if (content == NULL)
         return;
 
+    /* The VPN list's revealer comes from the content itself, not from the
+     * plugin struct: this runs before the VPN module (pills/vpn.c) has
+     * been created, and that module doesn't hand it out anyway. Stays
+     * NULL if the dropdown has no VPN pill. */
+    GtkWidget *vpn_revealer = NULL;
+    extras_menu_popover_get_vpn(content, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                                &vpn_revealer, NULL);
+
     plugin->dropdown_style = style_new(GTK_WIDGET(plugin), plugin->popover, content,
                                        list_of(plugin->network_revealer),
-                                       list_of(plugin->bluetooth_revealer));
+                                       list_of(plugin->bluetooth_revealer),
+                                       list_of(vpn_revealer));
 }
 
 void

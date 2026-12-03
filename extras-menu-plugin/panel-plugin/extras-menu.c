@@ -173,6 +173,10 @@ on_plugin_free_data(XfcePanelPlugin *panel_plugin, ExtrasMenuPlugin *plugin)
     extras_menu_caffeine_free(plugin->caffeine);
     plugin->caffeine = NULL;
 
+    /* Before the dropdown (and the Wi-Fi/Bluetooth lists it watches) goes. */
+    extras_menu_vpn_free(plugin->vpn);
+    plugin->vpn = NULL;
+
     /* Puts the screen's colors back if Night Light is on. */
     extras_menu_night_light_free(plugin->night_light);
     plugin->night_light = NULL;
@@ -269,7 +273,7 @@ extras_menu_plugin_construct(XfcePanelPlugin *panel_plugin)
     gtk_container_add(GTK_CONTAINER(plugin->popover), content);
 
     /* The dropdown's background: the panel's own color and transparency.
-     * Needs the content and its two lists, so only now. */
+     * Needs the content and its three lists, so only now. */
     extras_menu_dropdown_style_attach(plugin);
 
     /* --- battery badge and backend --- */
@@ -366,6 +370,11 @@ extras_menu_plugin_construct(XfcePanelPlugin *panel_plugin)
     GtkWidget *caffeine_pill = extras_menu_popover_get_pill(content, EXTRAS_MENU_PILL_CAFFEINE);
     if (caffeine_pill != NULL)
         plugin->caffeine = extras_menu_caffeine_new(caffeine_pill, on_caffeine_message, plugin);
+
+    /* --- VPN pill and its list. It closes the Wi-Fi and Bluetooth lists
+     * when its own opens, so it comes after both are set up. It talks to
+     * NetworkManager on its own. --- */
+    plugin->vpn = extras_menu_vpn_new(plugin);
 
     g_signal_connect(panel_plugin, "free-data",
                       G_CALLBACK(on_plugin_free_data), plugin);

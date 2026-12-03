@@ -25,6 +25,8 @@ static ExtrasMenuPillInfo pills[] = {
 "Turns Wi-Fi and Bluetooth off together, and back on again." },
     { EXTRAS_MENU_PILL_CAFFEINE,    "Caffeine",         "preferences-desktop-screensaver-symbolic",
 "Keeps the screen on and stops the computer from sleeping; how long it stays on is set in the Caffeine section." },
+    { EXTRAS_MENU_PILL_VPN,         "VPN",              "network-vpn-symbolic",
+"Connects or disconnects a VPN; the arrow lists your saved VPN connections." },
 };
 
 G_STATIC_ASSERT(G_N_ELEMENTS(pills) == EXTRAS_MENU_PILL_COUNT);

@@ -140,6 +140,27 @@ gboolean extras_menu_popover_get_microphone(GtkWidget *content,
                                              GtkWidget **mute_button,
                                              GtkWidget **icon);
 
+/* Hands back the widgets of the VPN pill and of the list under the pill
+ * grid that it opens, for pills/vpn.c to wire up: the pill itself (the
+ * container that carries the pill's id), its main GtkToggleButton, the
+ * label inside it, the chevron GtkButton and the chevron's GtkImage, the
+ * GtkStack holding the icon (child "icon") and a GtkSpinner (child
+ * "spinner"), the list's GtkRevealer (collapsed by default) and the
+ * GtkListBox inside it. Any out-param may be NULL. `content` is the widget
+ * returned by extras_menu_popover_content_new(). Returns FALSE (and sets
+ * nothing) if there is no VPN pill. The widgets stay valid for the lifetime
+ * of `content`, whether the pill is currently shown or hidden. */
+gboolean extras_menu_popover_get_vpn(GtkWidget *content,
+                                      GtkWidget **pill,
+                                      GtkWidget **toggle,
+                                      GtkWidget **label,
+                                      GtkWidget **expand_button,
+                                      GtkWidget **expand_chevron,
+                                      GtkWidget **icon_stack,
+                                      GtkWidget **spinner,
+                                      GtkWidget **revealer,
+                                      GtkWidget **list_box);
+
 /* Returns the pill widget with this id (one of the EXTRAS_MENU_PILL_*
  * ids from preferences/pill-layout-config.h), or NULL if there is none.
  * `content` is the widget returned by extras_menu_popover_content_new().
