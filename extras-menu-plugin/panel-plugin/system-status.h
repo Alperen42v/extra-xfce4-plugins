@@ -17,6 +17,13 @@ void extras_menu_system_status_build_panel_button(ExtrasMenuPlugin *plugin);
  * changes. */
 void extras_menu_system_status_update_network_icon(ExtrasMenuPlugin *plugin);
 
+/* Shows the VPN icon on the panel button while `connected` is TRUE (with
+ * `name`, the VPN's name, in its tooltip; may be NULL) and hides it
+ * otherwise, so that the button only grows an icon while a VPN is up. Called
+ * by the VPN pill whenever its state changes. */
+void extras_menu_system_status_update_vpn_icon(ExtrasMenuPlugin *plugin, gboolean connected,
+                                               const gchar *name);
+
 /* Starts the UPower battery backend, driving the dropdown's battery badge
  * and the panel button's battery icon. The badge stays hidden until a
  * battery is reported. Needs the dropdown content to exist. */

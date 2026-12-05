@@ -16,11 +16,17 @@
 #include "extras-menu.h"
 #include "dropdown.h"
 #include "popover.h"
+#include "system-status.h"
 #include "network/network-ui.h"
 #include "bluetooth/bluetooth-ui.h"
 
+#include <arpa/inet.h>
 #include <gio/gio.h>
+#include <glib/gstdio.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 #include <string.h>
+#include <sys/socket.h>
 
 #define VPN_NM_BUS            "org.freedesktop.NetworkManager"
 #define VPN_NM_PATH           "/org/freedesktop/NetworkManager"
@@ -44,6 +50,18 @@
 
 #define ROW_PATH_KEY "extras-menu-vpn-path"
 
+/* Carried by the list's "Add VPN..." row (which has no connection path). */
+#define ROW_ADD_KEY  "extras-menu-vpn-add-row"
+
+/* The program that edits, adds and imports connections. */
+#define EDITOR_PROGRAM "nm-connection-editor"
+
+/* Where the user's default VPN is remembered: a small key file next to
+ * the panel's own settings. The VPN is identified by its UUID, which
+ * stays the same when it is renamed (the D-Bus path would not). */
+#define DEFAULT_CONFIG_GROUP "VPN"
+#define DEFAULT_CONFIG_KEY   "DefaultUuid"
+
 /* The line under the pill's "VPN" ("Connected via ...") runs sideways when
  * it is longer than the room it has: it waits at the start, slides until
  * the end shows, waits again, slides back, and so on. */
@@ -60,8 +78,10 @@ typedef struct
 {
     gchar *path;        /* the connection's D-Bus object */
     gchar *id;          /* the name the user gave it */
+    gchar *uuid;        /* stable identity; may be NULL if NetworkManager gave none */
     gchar *type;        /* "vpn" (a NetworkManager VPN plugin) or "wireguard" */
     gchar *service;     /* for "vpn": the plugin's service name, e.g. "openvpn"; may be NULL */
+    gchar *server;      /* where it connects to (host[:port], or WireGuard endpoints); may be NULL */
     guint64 timestamp;  /* when it was last connected successfully (seconds since 1970; 0 = never) */
 } VpnProfile;
 
@@ -162,6 +182,7 @@ struct _ExtrasMenuVpn
     gboolean list_open;
     gboolean updating_from_backend; /* TRUE while the toggle is set from the state */
     gchar *list_signature;      /* what the list currently shows, to skip identical rebuilds */
+    gchar *default_uuid;        /* the VPN the user marked as default; NULL = none */
 };
 
 /* --- small helpers -------------------------------------------------------- */
@@ -185,8 +206,10 @@ profile_free(gpointer data)
 
     g_free(profile->path);
     g_free(profile->id);
+    g_free(profile->uuid);
     g_free(profile->type);
     g_free(profile->service);
+    g_free(profile->server);
     g_free(profile);
 }
 
@@ -276,6 +299,61 @@ find_active_for_profile(ExtrasMenuVpn *vpn, const gchar *profile_path)
     }
 
     return NULL;
+}
+
+/* --- the default VPN ------------------------------------------------------ */
+
+static gchar *
+default_config_path(void)
+{
+    return g_build_filename(g_get_user_config_dir(), "xfce4", "panel", "extras-menu-vpn.conf", NULL);
+}
+
+/* The saved default VPN's UUID, or NULL if none was chosen. */
+static gchar *
+default_load(void)
+{
+    gchar *path = default_config_path();
+    GKeyFile *file = g_key_file_new();
+    gchar *uuid = NULL;
+
+    if (g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL))
+        uuid = g_key_file_get_string(file, DEFAULT_CONFIG_GROUP, DEFAULT_CONFIG_KEY, NULL);
+
+    if (uuid != NULL && uuid[0] == '\0')
+        g_clear_pointer(&uuid, g_free);
+
+    g_key_file_free(file);
+    g_free(path);
+    return uuid;
+}
+
+/* Saves the default VPN's UUID; NULL clears it. */
+static void
+default_save(const gchar *uuid)
+{
+    gchar *path = default_config_path();
+    gchar *directory = g_path_get_dirname(path);
+    GKeyFile *file = g_key_file_new();
+
+    /* Keep whatever else the file may hold. */
+    g_key_file_load_from_file(file, path, G_KEY_FILE_NONE, NULL);
+    g_key_file_set_string(file, DEFAULT_CONFIG_GROUP, DEFAULT_CONFIG_KEY, uuid != NULL ? uuid : "");
+
+    g_mkdir_with_parents(directory, 0700);
+    if (!g_key_file_save_to_file(file, path, NULL))
+        g_warning("extras-menu: couldn't save the default VPN to %s", path);
+
+    g_key_file_free(file);
+    g_free(directory);
+    g_free(path);
+}
+
+static gboolean
+profile_is_default(const ExtrasMenuVpn *vpn, const VpnProfile *profile)
+{
+    return vpn->default_uuid != NULL && profile->uuid != NULL &&
+           strcmp(vpn->default_uuid, profile->uuid) == 0;
 }
 
 /* --- the pill and the list ------------------------------------------------ */
@@ -548,7 +626,7 @@ compare_profiles(gconstpointer a, gconstpointer b, gpointer user_data)
 }
 
 static GtkWidget *
-make_profile_row(const VpnProfile *profile, gint state)
+make_profile_row(const VpnProfile *profile, gint state, gboolean is_default)
 {
     GtkWidget *row_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_container_set_border_width(GTK_CONTAINER(row_box), 6);
@@ -561,6 +639,12 @@ make_profile_row(const VpnProfile *profile, gint state)
     gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(name, TRUE);
     gtk_box_pack_start(GTK_BOX(row_box), name, TRUE, TRUE, 0);
+
+    if (is_default)
+    {
+        GtkWidget *star = gtk_image_new_from_icon_name("starred-symbolic", GTK_ICON_SIZE_MENU);
+        gtk_box_pack_start(GTK_BOX(row_box), star, FALSE, FALSE, 0);
+    }
 
     const gchar *text = state_text(state);
     if (text != NULL)
@@ -576,10 +660,34 @@ make_profile_row(const VpnProfile *profile, gint state)
 
     /* The name may be cut to fit the list; the tooltip has all of it. */
     gchar *kind = profile_kind(profile);
-    gchar *tooltip = g_strdup_printf("%s (%s)", profile->id, kind);
+    gchar *tooltip = g_strdup_printf("%s (%s)%s", profile->id, kind,
+                                     is_default ? "\nDefault VPN" : "");
     gtk_widget_set_tooltip_text(row, tooltip);
     g_free(tooltip);
     g_free(kind);
+
+    gtk_widget_show_all(row);
+    return row;
+}
+
+/* The last row of the list: opens the network settings to add a VPN. */
+static GtkWidget *
+make_add_row(void)
+{
+    GtkWidget *row_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_container_set_border_width(GTK_CONTAINER(row_box), 6);
+
+    GtkWidget *icon = gtk_image_new_from_icon_name("list-add-symbolic", GTK_ICON_SIZE_BUTTON);
+    gtk_box_pack_start(GTK_BOX(row_box), icon, FALSE, FALSE, 0);
+
+    GtkWidget *label = gtk_label_new("Add VPN\xE2\x80\xA6"); /* "Add VPN…" */
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0);
+    gtk_box_pack_start(GTK_BOX(row_box), label, TRUE, TRUE, 0);
+
+    GtkWidget *row = gtk_list_box_row_new();
+    gtk_container_add(GTK_CONTAINER(row), row_box);
+    g_object_set_data(G_OBJECT(row), ROW_ADD_KEY, GINT_TO_POINTER(1));
+    gtk_widget_set_tooltip_text(row, "Add a VPN connection in the network settings");
 
     gtk_widget_show_all(row);
     return row;
@@ -629,8 +737,9 @@ rebuild_list(ExtrasMenuVpn *vpn)
         const VpnProfile *profile = g_ptr_array_index(sorted, i);
         VpnActive *active = find_active_for_profile(vpn, profile->path);
 
-        g_string_append_printf(signature, "\x1f%s\x1e%s\x1e%s\x1e%d", profile->path, profile->id,
-                               profile->type, active != NULL ? active->state : 0);
+        g_string_append_printf(signature, "\x1f%s\x1e%s\x1e%s\x1e%d\x1e%d", profile->path, profile->id,
+                               profile->type, active != NULL ? active->state : 0,
+                               profile_is_default(vpn, profile));
     }
 
     if (g_strcmp0(signature->str, vpn->list_signature) == 0)
@@ -654,8 +763,7 @@ rebuild_list(ExtrasMenuVpn *vpn)
         {
             gtk_list_box_insert(GTK_LIST_BOX(vpn->list_box),
                                 make_hint_row("No VPN connections",
-                                              "Add one in the network settings "
-                                              "(nm-connection-editor)"),
+                                              NULL),
                                 -1);
         }
         else
@@ -671,8 +779,13 @@ rebuild_list(ExtrasMenuVpn *vpn)
         VpnActive *active = find_active_for_profile(vpn, profile->path);
 
         gtk_list_box_insert(GTK_LIST_BOX(vpn->list_box),
-                            make_profile_row(profile, active != NULL ? active->state : 0), -1);
+                            make_profile_row(profile, active != NULL ? active->state : 0,
+                                             profile_is_default(vpn, profile)),
+                            -1);
     }
+
+    if (vpn->nm_available)
+        gtk_list_box_insert(GTK_LIST_BOX(vpn->list_box), make_add_row(), -1);
 
     g_ptr_array_free(sorted, TRUE);
 }
@@ -752,6 +865,10 @@ update_ui(ExtrasMenuVpn *vpn)
     g_free(tooltip);
     g_free(subtitle);
 
+    /* The panel button shows a VPN icon while one is connected. */
+    extras_menu_system_status_update_vpn_icon(vpn->plugin, connected > 0,
+                                              (connected > 0 && shown != NULL) ? shown->id : NULL);
+
     rebuild_list(vpn);
 }
 
@@ -802,6 +919,72 @@ typedef struct
 static void fetch_profiles(ExtrasMenuVpn *vpn);
 static void fetch_active(ExtrasMenuVpn *vpn);
 
+/* Where a VPN connects to, from its settings: the "remote"/"gateway"/...
+ * entry of a NetworkManager VPN plugin (every plugin names it differently),
+ * or the endpoints of a WireGuard connection's peers. NULL if unknown. */
+static gchar *
+server_from_settings(GVariant *settings, const gchar *type)
+{
+    if (g_strcmp0(type, "wireguard") == 0)
+    {
+        GVariant *wireguard = g_variant_lookup_value(settings, "wireguard", G_VARIANT_TYPE("a{sv}"));
+        if (wireguard == NULL)
+            return NULL;
+
+        GString *endpoints = g_string_new(NULL);
+        GVariant *peers = g_variant_lookup_value(wireguard, "peers", G_VARIANT_TYPE("aa{sv}"));
+
+        if (peers != NULL)
+        {
+            GVariantIter iter;
+            GVariant *peer;
+
+            g_variant_iter_init(&iter, peers);
+            while ((peer = g_variant_iter_next_value(&iter)) != NULL)
+            {
+                const gchar *endpoint = NULL;
+
+                if (g_variant_lookup(peer, "endpoint", "&s", &endpoint) && endpoint != NULL &&
+                    endpoint[0] != '\0')
+                {
+                    if (endpoints->len > 0)
+                        g_string_append(endpoints, ", ");
+                    g_string_append(endpoints, endpoint);
+                }
+                g_variant_unref(peer);
+            }
+            g_variant_unref(peers);
+        }
+
+        g_variant_unref(wireguard);
+        return g_string_free(endpoints, endpoints->len == 0);
+    }
+
+    GVariant *vpn_section = g_variant_lookup_value(settings, "vpn", G_VARIANT_TYPE("a{sv}"));
+    if (vpn_section == NULL)
+        return NULL;
+
+    gchar *server = NULL;
+    GVariant *data = g_variant_lookup_value(vpn_section, "data", G_VARIANT_TYPE("a{ss}"));
+
+    if (data != NULL)
+    {
+        static const gchar *const keys[] = { "remote", "gateway", "IPSec gateway", "address", "server", NULL };
+
+        for (guint i = 0; keys[i] != NULL && server == NULL; i++)
+        {
+            const gchar *value = NULL;
+
+            if (g_variant_lookup(data, keys[i], "&s", &value) && value != NULL && value[0] != '\0')
+                server = g_strdup(value);
+        }
+        g_variant_unref(data);
+    }
+
+    g_variant_unref(vpn_section);
+    return server;
+}
+
 /* Reads what the settings of a connection (an a{sa{sv}}) say about it. NULL
  * if it is not a VPN. */
 static VpnProfile *
@@ -813,10 +996,12 @@ profile_from_settings(const gchar *path, GVariant *settings)
 
     const gchar *type = NULL;
     const gchar *id = NULL;
+    const gchar *uuid = NULL;
     guint64 timestamp = 0;
 
     g_variant_lookup(connection, "type", "&s", &type);
     g_variant_lookup(connection, "id", "&s", &id);
+    g_variant_lookup(connection, "uuid", "&s", &uuid);
     g_variant_lookup(connection, "timestamp", "t", &timestamp);
 
     VpnProfile *profile = NULL;
@@ -826,7 +1011,9 @@ profile_from_settings(const gchar *path, GVariant *settings)
         profile = g_new0(VpnProfile, 1);
         profile->path = g_strdup(path);
         profile->id = g_strdup(id != NULL ? id : "VPN");
+        profile->uuid = g_strdup(uuid);
         profile->type = g_strdup(type);
+        profile->server = server_from_settings(settings, type);
         profile->timestamp = timestamp;
 
         if (g_strcmp0(type, "vpn") == 0)
@@ -1444,14 +1631,22 @@ activate_profile(ExtrasMenuVpn *vpn, const gchar *profile_path)
     update_ui(vpn);
 }
 
-/* The VPN the main button connects: the only one, or else the one used
- * most recently. NULL when there is none or no way to tell. */
+/* The VPN the main button connects: the one the user marked as default,
+ * else the only one there is, else the one used most recently. NULL when
+ * there is none or no way to tell. */
 static const VpnProfile *
 pick_default_profile(ExtrasMenuVpn *vpn)
 {
     const VpnProfile *best = NULL;
     GHashTableIter iter;
     gpointer value;
+
+    g_hash_table_iter_init(&iter, vpn->profiles);
+    while (g_hash_table_iter_next(&iter, NULL, &value))
+    {
+        if (profile_is_default(vpn, value))
+            return value;
+    }
 
     if (g_hash_table_size(vpn->profiles) == 1)
     {
@@ -1610,6 +1805,617 @@ subscribe(ExtrasMenuVpn *vpn, guint slot, const gchar *sender, const gchar *inte
         on_nm_signal, vpn->token, token_unref);
 }
 
+/* --- the network settings editor ------------------------------------------ */
+
+/* Starts nm-connection-editor with up to two arguments and closes the
+ * dropdown, which would only be in the way of the editor's window. If the
+ * editor can't be started (it is a separate package), says so and leaves
+ * the dropdown open. */
+static void
+open_connection_editor(ExtrasMenuVpn *vpn, const gchar *arg1, const gchar *arg2)
+{
+    gchar *argv[] = { (gchar *) EDITOR_PROGRAM, (gchar *) arg1, (gchar *) arg2, NULL };
+    GError *error = NULL;
+
+    if (!g_spawn_async(NULL, argv, NULL,
+                       G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL,
+                       NULL, NULL, NULL, &error))
+    {
+        gchar *secondary = g_strdup_printf("%s\n\nIs %s installed?",
+                                           error != NULL ? error->message : "Unknown error.",
+                                           EDITOR_PROGRAM);
+
+        extras_menu_dropdown_show_message(vpn->plugin, GTK_MESSAGE_ERROR,
+                                          "Couldn't open the network settings", secondary);
+        g_free(secondary);
+        g_clear_error(&error);
+        return;
+    }
+
+    extras_menu_dropdown_close(vpn->plugin);
+}
+
+/* Makes `profile` the default VPN (what the main button connects), or
+ * clears the choice when it is NULL. */
+static void
+set_default_profile(ExtrasMenuVpn *vpn, const VpnProfile *profile)
+{
+    g_free(vpn->default_uuid);
+    vpn->default_uuid = (profile != NULL && profile->uuid != NULL) ? g_strdup(profile->uuid) : NULL;
+    default_save(vpn->default_uuid);
+
+    update_ui(vpn); /* the list marks the default */
+}
+
+/* --- the details dialog --------------------------------------------------- */
+
+/* Name of the network interface that has `address` (the VPN's tunnel
+ * address), or NULL. Asked of the kernel's own list instead of
+ * NetworkManager's: how NetworkManager describes the devices of a VPN
+ * differs between kinds of VPN, while the address is always on the tunnel. */
+static gchar *
+interface_for_address(const gchar *address)
+{
+    struct in_addr address4;
+    struct in6_addr address6;
+    gboolean is4 = inet_pton(AF_INET, address, &address4) == 1;
+    gboolean is6 = !is4 && inet_pton(AF_INET6, address, &address6) == 1;
+    struct ifaddrs *list = NULL;
+    gchar *name = NULL;
+
+    if (!is4 && !is6)
+        return NULL;
+    if (getifaddrs(&list) != 0)
+        return NULL;
+
+    for (const struct ifaddrs *ifa = list; ifa != NULL && name == NULL; ifa = ifa->ifa_next)
+    {
+        if (ifa->ifa_addr == NULL)
+            continue;
+
+        if (is4 && ifa->ifa_addr->sa_family == AF_INET &&
+            ((const struct sockaddr_in *) ifa->ifa_addr)->sin_addr.s_addr == address4.s_addr)
+            name = g_strdup(ifa->ifa_name);
+        else if (is6 && ifa->ifa_addr->sa_family == AF_INET6 &&
+                 memcmp(&((const struct sockaddr_in6 *) ifa->ifa_addr)->sin6_addr, &address6,
+                        sizeof address6) == 0)
+            name = g_strdup(ifa->ifa_name);
+    }
+
+    freeifaddrs(list);
+    return name;
+}
+
+/* A connected VPN's addresses and interface are not part of its saved
+ * settings: they are read from NetworkManager while the dialog is open.
+ * Two steps: the active connection says which IP4Config/IP6Config
+ * objects are its own, then each of those lists its addresses. */
+typedef struct
+{
+    GDBusConnection *bus;
+    GCancellable *cancellable;
+    GtkWidget *address_label;    /* weak: the dialog may be closed before the answer */
+    GtkWidget *interface_label;  /* weak, same */
+    guint pending;
+    gboolean aborted;            /* cancelled: nothing more to show */
+    GPtrArray *addresses4;       /* "10.8.0.2/24" */
+    GPtrArray *addresses6;
+} DetailsFetch;
+
+static void
+details_fetch_free(DetailsFetch *fetch)
+{
+    if (fetch->address_label != NULL)
+        g_object_remove_weak_pointer(G_OBJECT(fetch->address_label), (gpointer *) &fetch->address_label);
+    if (fetch->interface_label != NULL)
+        g_object_remove_weak_pointer(G_OBJECT(fetch->interface_label),
+                                     (gpointer *) &fetch->interface_label);
+
+    g_ptr_array_unref(fetch->addresses4);
+    g_ptr_array_unref(fetch->addresses6);
+    g_object_unref(fetch->bus);
+    g_object_unref(fetch->cancellable);
+    g_free(fetch);
+}
+
+/* Puts what was found into the dialog's two labels (if it is still there). */
+static void
+details_fetch_apply(DetailsFetch *fetch)
+{
+    GString *text = g_string_new(NULL);
+    const gchar *first = NULL;
+
+    GPtrArray *lists[] = { fetch->addresses4, fetch->addresses6 };
+    for (guint l = 0; l < G_N_ELEMENTS(lists); l++)
+    {
+        for (guint i = 0; i < lists[l]->len; i++)
+        {
+            const gchar *address = g_ptr_array_index(lists[l], i);
+
+            if (first == NULL)
+                first = address;
+            if (text->len > 0)
+                g_string_append(text, ", ");
+            g_string_append(text, address);
+        }
+    }
+
+    gchar *interface_name = NULL;
+    if (first != NULL)
+    {
+        gchar *plain = g_strdup(first);
+        gchar *slash = strchr(plain, '/');
+
+        if (slash != NULL)
+            *slash = '\0';
+        interface_name = interface_for_address(plain);
+        g_free(plain);
+    }
+
+    if (fetch->address_label != NULL)
+        gtk_label_set_text(GTK_LABEL(fetch->address_label), text->len > 0 ? text->str : "\xE2\x80\x94");
+    if (fetch->interface_label != NULL)
+        gtk_label_set_text(GTK_LABEL(fetch->interface_label),
+                           interface_name != NULL ? interface_name : "\xE2\x80\x94");
+
+    g_free(interface_name);
+    g_string_free(text, TRUE);
+}
+
+static void
+details_fetch_one_done(DetailsFetch *fetch)
+{
+    if (--fetch->pending > 0)
+        return;
+
+    if (!fetch->aborted)
+        details_fetch_apply(fetch);
+
+    details_fetch_free(fetch);
+}
+
+static void
+on_details_config_finished(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    gpointer *data = user_data; /* { DetailsFetch*, is IPv6 } */
+    DetailsFetch *fetch = data[0];
+    gboolean is_v6 = GPOINTER_TO_INT(data[1]);
+    GError *error = NULL;
+
+    g_free(data);
+
+    GVariant *reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+    if (reply == NULL && was_cancelled(error))
+        fetch->aborted = TRUE;
+
+    if (reply != NULL && !fetch->aborted)
+    {
+        GVariant *props = NULL;
+        g_variant_get(reply, "(@a{sv})", &props);
+
+        GVariant *addresses = g_variant_lookup_value(props, "AddressData", G_VARIANT_TYPE("aa{sv}"));
+        if (addresses != NULL)
+        {
+            GVariantIter iter;
+            GVariant *entry;
+
+            g_variant_iter_init(&iter, addresses);
+            while ((entry = g_variant_iter_next_value(&iter)) != NULL)
+            {
+                const gchar *address = NULL;
+                guint32 prefix = 0;
+
+                if (g_variant_lookup(entry, "address", "&s", &address) && address != NULL)
+                {
+                    g_variant_lookup(entry, "prefix", "u", &prefix);
+                    g_ptr_array_add(is_v6 ? fetch->addresses6 : fetch->addresses4,
+                                    g_strdup_printf("%s/%u", address, prefix));
+                }
+                g_variant_unref(entry);
+            }
+            g_variant_unref(addresses);
+        }
+        g_variant_unref(props);
+    }
+
+    if (reply != NULL)
+        g_variant_unref(reply);
+    g_clear_error(&error);
+
+    details_fetch_one_done(fetch);
+}
+
+static void
+on_details_active_finished(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    DetailsFetch *fetch = user_data;
+    GError *error = NULL;
+
+    GVariant *reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, &error);
+    if (reply == NULL && was_cancelled(error))
+        fetch->aborted = TRUE;
+
+    if (reply == NULL || fetch->aborted)
+    {
+        g_clear_error(&error);
+        details_fetch_one_done(fetch); /* pending is still the 1 it started with */
+        return;
+    }
+
+    GVariant *props = NULL;
+    g_variant_get(reply, "(@a{sv})", &props);
+
+    const gchar *ip4 = NULL;
+    const gchar *ip6 = NULL;
+    g_variant_lookup(props, "Ip4Config", "&o", &ip4);
+    g_variant_lookup(props, "Ip6Config", "&o", &ip6);
+
+    /* "/" means there is no such configuration. */
+    gboolean have4 = ip4 != NULL && strcmp(ip4, "/") != 0;
+    gboolean have6 = ip6 != NULL && strcmp(ip6, "/") != 0;
+
+    if (!have4 && !have6)
+    {
+        g_variant_unref(props);
+        g_variant_unref(reply);
+        details_fetch_one_done(fetch);
+        return;
+    }
+
+    /* The number of answers to wait for, set before the first call. */
+    fetch->pending = (have4 ? 1 : 0) + (have6 ? 1 : 0);
+
+    for (guint v6 = 0; v6 < 2; v6++)
+    {
+        const gchar *config_path = v6 ? ip6 : ip4;
+
+        if (!(v6 ? have6 : have4))
+            continue;
+
+        gpointer *data = g_new0(gpointer, 2);
+        data[0] = fetch;
+        data[1] = GINT_TO_POINTER(v6);
+
+        g_dbus_connection_call(fetch->bus, VPN_NM_BUS, config_path, "org.freedesktop.DBus.Properties",
+                               "GetAll",
+                               g_variant_new("(s)", v6 ? "org.freedesktop.NetworkManager.IP6Config"
+                                                       : "org.freedesktop.NetworkManager.IP4Config"),
+                               G_VARIANT_TYPE("(a{sv})"), G_DBUS_CALL_FLAGS_NONE, -1,
+                               fetch->cancellable, on_details_config_finished, data);
+    }
+
+    g_variant_unref(props);
+    g_variant_unref(reply);
+}
+
+/* Starts reading the addresses of the running connection `active_path`
+ * into the two labels. */
+static void
+start_details_fetch(ExtrasMenuVpn *vpn, const gchar *active_path, GtkWidget *address_label,
+                    GtkWidget *interface_label)
+{
+    DetailsFetch *fetch = g_new0(DetailsFetch, 1);
+
+    fetch->bus = g_object_ref(vpn->bus);
+    fetch->cancellable = g_object_ref(vpn->cancellable);
+    fetch->addresses4 = g_ptr_array_new_with_free_func(g_free);
+    fetch->addresses6 = g_ptr_array_new_with_free_func(g_free);
+    fetch->pending = 1;
+
+    fetch->address_label = address_label;
+    g_object_add_weak_pointer(G_OBJECT(address_label), (gpointer *) &fetch->address_label);
+    fetch->interface_label = interface_label;
+    g_object_add_weak_pointer(G_OBJECT(interface_label), (gpointer *) &fetch->interface_label);
+
+    g_dbus_connection_call(vpn->bus, VPN_NM_BUS, active_path, "org.freedesktop.DBus.Properties",
+                           "GetAll", g_variant_new("(s)", VPN_NM_ACTIVE_IFACE),
+                           G_VARIANT_TYPE("(a{sv})"), G_DBUS_CALL_FLAGS_NONE, -1, fetch->cancellable,
+                           on_details_active_finished, fetch);
+}
+
+/* One "Name: value" line of the dialog; returns the value's label so that
+ * it can be filled in later. */
+static GtkWidget *
+add_detail(GtkWidget *grid, gint row, const gchar *name, const gchar *value)
+{
+    GtkWidget *key = gtk_label_new(name);
+    gtk_label_set_xalign(GTK_LABEL(key), 0.0);
+    gtk_widget_set_valign(key, GTK_ALIGN_START);
+    gtk_style_context_add_class(gtk_widget_get_style_context(key), "dim-label");
+
+    GtkWidget *text = gtk_label_new(value);
+    gtk_label_set_xalign(GTK_LABEL(text), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(text), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(text), 40);
+    gtk_label_set_selectable(GTK_LABEL(text), TRUE);
+
+    gtk_grid_attach(GTK_GRID(grid), key, 0, row, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), text, 1, row, 1, 1);
+    return text;
+}
+
+static void
+show_details(ExtrasMenuVpn *vpn, const gchar *path)
+{
+    const VpnProfile *profile = g_hash_table_lookup(vpn->profiles, path);
+    if (profile == NULL)
+        return;
+
+    const VpnActive *active = find_active_for_profile(vpn, path);
+
+    GtkWidget *dialog = gtk_dialog_new_with_buttons("VPN details", GTK_WINDOW(vpn->plugin->popover),
+                                                    GTK_DIALOG_DESTROY_WITH_PARENT, "_Close",
+                                                    GTK_RESPONSE_CLOSE, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CLOSE);
+
+    /* Focus on the button, not on the first (selectable) line. */
+    GtkWidget *close_button = gtk_dialog_get_widget_for_response(GTK_DIALOG(dialog), GTK_RESPONSE_CLOSE);
+    if (close_button != NULL)
+        gtk_widget_grab_focus(close_button);
+
+    GtkWidget *grid = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+    gtk_container_set_border_width(GTK_CONTAINER(grid), 12);
+    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))), grid, TRUE, TRUE, 0);
+
+    gint row = 0;
+
+    add_detail(grid, row++, "Name", profile->id);
+
+    gchar *kind = profile_kind(profile);
+    add_detail(grid, row++, "Type", kind);
+    g_free(kind);
+
+    if (profile->server != NULL)
+        add_detail(grid, row++, "Server", profile->server);
+
+    const gchar *status = active != NULL ? state_text(active->state) : NULL;
+    add_detail(grid, row++, "Status", status != NULL ? status : "Not connected");
+
+    if (profile->timestamp > 0)
+    {
+        GDateTime *when = g_date_time_new_from_unix_local((gint64) profile->timestamp);
+
+        if (when != NULL)
+        {
+            gchar *text = g_date_time_format(when, "%x %H:%M");
+
+            add_detail(grid, row++, "Last connected", text != NULL ? text : "");
+            g_free(text);
+            g_date_time_unref(when);
+        }
+    }
+
+    add_detail(grid, row++, "Default VPN", profile_is_default(vpn, profile) ? "Yes" : "No");
+
+    /* Only a connected VPN has an address and an interface; they are
+     * read from NetworkManager and filled in when the answer is there. */
+    if (active != NULL && active->state == ACTIVE_STATE_ACTIVATED)
+    {
+        GtkWidget *address_label = add_detail(grid, row++, "IP address", "\xE2\x80\xA6");
+        GtkWidget *interface_label = add_detail(grid, row++, "Interface", "\xE2\x80\xA6");
+
+        if (vpn->bus != NULL)
+        {
+            start_details_fetch(vpn, active->path, address_label, interface_label);
+        }
+        else
+        {
+            gtk_label_set_text(GTK_LABEL(address_label), "\xE2\x80\x94");
+            gtk_label_set_text(GTK_LABEL(interface_label), "\xE2\x80\x94");
+        }
+    }
+
+    extras_menu_dropdown_track_dialog(vpn->plugin, dialog);
+    g_signal_connect(dialog, "response", G_CALLBACK(extras_menu_dropdown_dialog_response_destroy), NULL);
+    gtk_widget_show_all(dialog);
+}
+
+/* --- the right-click menu of a row ---------------------------------------- */
+
+/* What the menu's items get as user data. It holds a reference to the
+ * module's token instead of the module itself: the plugin can be torn
+ * down while the menu is still open. */
+typedef struct
+{
+    VpnToken *token;
+    gchar *path;   /* the connection the menu was opened for */
+} MenuCtx;
+
+static void
+menu_ctx_free(gpointer data)
+{
+    MenuCtx *ctx = data;
+
+    token_unref(ctx->token);
+    g_free(ctx->path);
+    g_free(ctx);
+}
+
+/* The module, or NULL if it is gone. */
+static ExtrasMenuVpn *
+menu_ctx_vpn(const MenuCtx *ctx)
+{
+    return ctx->token->vpn;
+}
+
+static void
+on_menu_connect(GtkMenuItem *item, MenuCtx *ctx)
+{
+    (void) item;
+
+    ExtrasMenuVpn *vpn = menu_ctx_vpn(ctx);
+
+    if (vpn == NULL || vpn->calls_in_flight > 0)
+        return;
+
+    activate_profile(vpn, ctx->path);
+}
+
+/* Switches off this one connection (not every VPN, as the main button does). */
+static void
+on_menu_disconnect(GtkMenuItem *item, MenuCtx *ctx)
+{
+    (void) item;
+
+    ExtrasMenuVpn *vpn = menu_ctx_vpn(ctx);
+    if (vpn == NULL)
+        return;
+
+    VpnActive *active = find_active_for_profile(vpn, ctx->path);
+    if (active == NULL || active->state == ACTIVE_STATE_DEACTIVATING)
+        return;
+
+    deactivate_active(vpn, active);
+    update_ui(vpn);
+}
+
+static void
+on_menu_default(GtkMenuItem *item, MenuCtx *ctx)
+{
+    (void) item;
+
+    ExtrasMenuVpn *vpn = menu_ctx_vpn(ctx);
+    if (vpn == NULL)
+        return;
+
+    const VpnProfile *profile = g_hash_table_lookup(vpn->profiles, ctx->path);
+    if (profile == NULL)
+        return;
+
+    /* On the default already: the same item takes the choice back. */
+    set_default_profile(vpn, profile_is_default(vpn, profile) ? NULL : profile);
+}
+
+static void
+on_menu_details(GtkMenuItem *item, MenuCtx *ctx)
+{
+    (void) item;
+
+    ExtrasMenuVpn *vpn = menu_ctx_vpn(ctx);
+
+    if (vpn != NULL)
+        show_details(vpn, ctx->path);
+}
+
+static void
+on_menu_edit(GtkMenuItem *item, MenuCtx *ctx)
+{
+    (void) item;
+
+    ExtrasMenuVpn *vpn = menu_ctx_vpn(ctx);
+    if (vpn == NULL)
+        return;
+
+    const VpnProfile *profile = g_hash_table_lookup(vpn->profiles, ctx->path);
+    gchar *option = (profile != NULL && profile->uuid != NULL)
+                        ? g_strdup_printf("--edit=%s", profile->uuid)
+                        : NULL;
+
+    /* Without a UUID the editor just opens at its list of connections. */
+    open_connection_editor(vpn, option, NULL);
+    g_free(option);
+}
+
+/* A menu can't be destroyed while its own "selection-done" is running, and
+ * the chosen item's "activate" only comes after that signal: so it goes
+ * from an idle. This also lets go of the reference the menu was created
+ * with (see on_list_button_press()). */
+static gboolean
+destroy_menu_idle(gpointer data)
+{
+    gtk_widget_destroy(GTK_WIDGET(data));
+    g_object_unref(data);
+    return G_SOURCE_REMOVE;
+}
+
+static void
+on_menu_selection_done(GtkMenuShell *menu, gpointer user_data)
+{
+    (void) user_data;
+
+    g_idle_add(destroy_menu_idle, menu);
+}
+
+static void
+add_menu_item(GtkWidget *menu, const gchar *label, GCallback handler, MenuCtx *ctx)
+{
+    GtkWidget *item = gtk_menu_item_new_with_label(label);
+
+    g_signal_connect(item, "activate", handler, ctx);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+}
+
+/* Right-click on a VPN row: connect or disconnect it, make it the default,
+ * show its details, edit it. */
+static gboolean
+on_list_button_press(GtkWidget *list_box, GdkEventButton *event, ExtrasMenuVpn *vpn)
+{
+    if (event->type != GDK_BUTTON_PRESS || event->button != GDK_BUTTON_SECONDARY)
+        return GDK_EVENT_PROPAGATE;
+
+    GdkWindow *window = gtk_widget_get_window(list_box);
+    if (window == NULL)
+        return GDK_EVENT_PROPAGATE;
+
+    /* The row under the pointer, from the pointer's screen position and
+     * the list's own: independent of which window the event is reported
+     * against, and of how far the list is scrolled. */
+    gint origin_x = 0, origin_y = 0;
+    GtkAllocation allocation;
+
+    gdk_window_get_origin(window, &origin_x, &origin_y);
+    gtk_widget_get_allocation(list_box, &allocation);
+
+    GtkListBoxRow *row = gtk_list_box_get_row_at_y(GTK_LIST_BOX(list_box),
+                                                   (gint) event->y_root - origin_y - allocation.y);
+    if (row == NULL)
+        return GDK_EVENT_PROPAGATE;
+
+    const gchar *path = g_object_get_data(G_OBJECT(row), ROW_PATH_KEY);
+    const VpnProfile *profile = path != NULL ? g_hash_table_lookup(vpn->profiles, path) : NULL;
+    if (profile == NULL)
+        return GDK_EVENT_PROPAGATE; /* the hint row and the "Add VPN" row have no menu */
+
+    MenuCtx *ctx = g_new0(MenuCtx, 1);
+    ctx->token = vpn->token;
+    g_atomic_int_inc(&ctx->token->ref_count);
+    ctx->path = g_strdup(path);
+
+    GtkWidget *menu = gtk_menu_new();
+    g_object_ref_sink(menu);
+    g_object_set_data_full(G_OBJECT(menu), "extras-menu-vpn-menu-ctx", ctx, menu_ctx_free);
+    gtk_menu_attach_to_widget(GTK_MENU(menu), list_box, NULL);
+
+    VpnActive *active = find_active_for_profile(vpn, path);
+    gboolean running = active != NULL && active->state != ACTIVE_STATE_DEACTIVATING;
+
+    if (running)
+        add_menu_item(menu, "Disconnect", G_CALLBACK(on_menu_disconnect), ctx);
+    else if (active == NULL)
+        add_menu_item(menu, "Connect", G_CALLBACK(on_menu_connect), ctx);
+
+    if (running || active == NULL)
+        gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+
+    add_menu_item(menu, profile_is_default(vpn, profile) ? "Clear default" : "Set as default",
+                  G_CALLBACK(on_menu_default), ctx);
+    add_menu_item(menu, "Details\xE2\x80\xA6", G_CALLBACK(on_menu_details), ctx);
+    add_menu_item(menu, "Edit\xE2\x80\xA6", G_CALLBACK(on_menu_edit), ctx);
+
+    /* The dropdown holds a pointer grab that a menu takes over; the first
+     * handler gives it back once the menu is gone. */
+    g_signal_connect(menu, "selection-done", G_CALLBACK(extras_menu_dropdown_context_menu_done),
+                     vpn->plugin);
+    g_signal_connect(menu, "selection-done", G_CALLBACK(on_menu_selection_done), NULL);
+
+    gtk_widget_show_all(menu);
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), (const GdkEvent *) event);
+
+    return GDK_EVENT_STOP;
+}
+
 /* --- widget handlers ------------------------------------------------------ */
 
 static void
@@ -1649,6 +2455,13 @@ static void
 on_row_activated(GtkListBox *list_box, GtkListBoxRow *row, ExtrasMenuVpn *vpn)
 {
     (void) list_box;
+
+    if (g_object_get_data(G_OBJECT(row), ROW_ADD_KEY) != NULL)
+    {
+        /* "Add VPN...": the editor's dialog for a new VPN connection. */
+        open_connection_editor(vpn, "--create", "--type=vpn");
+        return;
+    }
 
     const gchar *path = g_object_get_data(G_OBJECT(row), ROW_PATH_KEY);
     if (path == NULL || vpn->calls_in_flight > 0)
@@ -1758,10 +2571,15 @@ extras_menu_vpn_new(ExtrasMenuPlugin *plugin)
     vpn->not_vpn = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     vpn->active = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, active_free);
     vpn->nm_available = TRUE; /* until NetworkManager says otherwise */
+    vpn->default_uuid = default_load();
 
     g_signal_connect(vpn->toggle, "toggled", G_CALLBACK(on_toggle_toggled), vpn);
     g_signal_connect(vpn->expand_button, "clicked", G_CALLBACK(on_expand_clicked), vpn);
     g_signal_connect(vpn->list_box, "row-activated", G_CALLBACK(on_row_activated), vpn);
+
+    /* Right-click on a row: its menu. */
+    gtk_widget_add_events(vpn->list_box, GDK_BUTTON_PRESS_MASK);
+    g_signal_connect(vpn->list_box, "button-press-event", G_CALLBACK(on_list_button_press), vpn);
     g_signal_connect(vpn->pill, "hide", G_CALLBACK(on_close_list), vpn);
     g_signal_connect(vpn->popover, "hide", G_CALLBACK(on_close_list), vpn);
 
@@ -1831,6 +2649,7 @@ extras_menu_vpn_free(ExtrasMenuVpn *vpn)
     g_hash_table_unref(vpn->not_vpn);
     g_hash_table_unref(vpn->active);
     g_free(vpn->list_signature);
+    g_free(vpn->default_uuid);
     g_free(vpn->requested_path);
     g_free(vpn);
 }

@@ -59,6 +59,29 @@ extras_menu_system_status_update_network_icon(ExtrasMenuPlugin *plugin)
     set_status_icon(plugin->panel_network_icon, icon_name);
 }
 
+void
+extras_menu_system_status_update_vpn_icon(ExtrasMenuPlugin *plugin, gboolean connected,
+                                          const gchar *name)
+{
+    if (plugin->panel_vpn_icon == NULL)
+        return;
+
+    if (!connected)
+    {
+        gtk_widget_hide(plugin->panel_vpn_icon);
+        gtk_widget_set_tooltip_text(plugin->panel_vpn_icon, NULL);
+        return;
+    }
+
+    gchar *tooltip = name != NULL ? g_strdup_printf("VPN: %s", name) : g_strdup("VPN connected");
+
+    set_status_icon(plugin->panel_vpn_icon, "network-vpn-symbolic");
+    gtk_widget_set_tooltip_text(plugin->panel_vpn_icon, tooltip);
+    gtk_widget_show(plugin->panel_vpn_icon);
+
+    g_free(tooltip);
+}
+
 /* Speaker icon for a volume level; muted and 0% look the same to the
  * user, so both get the crossed-out icon. Shared by the dropdown's
  * volume row and the panel button. */
@@ -116,8 +139,9 @@ on_plugin_orientation_changed(XfcePanelPlugin *panel_plugin, GtkOrientation orie
         gtk_orientable_set_orientation(GTK_ORIENTABLE(plugin->panel_icons_box), orientation);
 }
 
-/* Builds the panel button: three status icons (network, volume, battery
- * or power) side by side inside a toggle button, added to the panel. */
+/* Builds the panel button: the status icons (network, VPN while one is
+ * connected, volume, battery or power) side by side inside a toggle
+ * button, added to the panel. */
 void
 extras_menu_system_status_build_panel_button(ExtrasMenuPlugin *plugin)
 {
@@ -135,12 +159,18 @@ extras_menu_system_status_build_panel_button(ExtrasMenuPlugin *plugin)
 
     plugin->panel_network_icon =
         gtk_image_new_from_icon_name("network-wireless-offline-symbolic", GTK_ICON_SIZE_BUTTON);
+    /* Hidden until a VPN connects; no_show_all keeps the show_all() on the
+     * button (in construct()) from revealing it. */
+    plugin->panel_vpn_icon =
+        gtk_image_new_from_icon_name("network-vpn-symbolic", GTK_ICON_SIZE_BUTTON);
+    gtk_widget_set_no_show_all(plugin->panel_vpn_icon, TRUE);
     plugin->panel_volume_icon =
         gtk_image_new_from_icon_name("audio-volume-high-symbolic", GTK_ICON_SIZE_BUTTON);
     plugin->panel_battery_icon =
         gtk_image_new_from_icon_name("system-shutdown-symbolic", GTK_ICON_SIZE_BUTTON);
 
     gtk_box_pack_start(GTK_BOX(plugin->panel_icons_box), plugin->panel_network_icon, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(plugin->panel_icons_box), plugin->panel_vpn_icon, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(plugin->panel_icons_box), plugin->panel_volume_icon, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(plugin->panel_icons_box), plugin->panel_battery_icon, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(plugin->toggle_button), plugin->panel_icons_box);

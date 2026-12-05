@@ -322,6 +322,12 @@ struct _ExtrasMenuPlugin
      * needed here. NULL if the dropdown has no VPN pill. Appended last,
      * like the fields above. */
     ExtrasMenuVpn *vpn;
+
+    /* The VPN icon on the panel button (system-status.c): between the
+     * network and volume icons, shown only while a VPN is connected. Built
+     * together with the other three icons, kept up to date by the VPN pill
+     * (pills/vpn.c). Appended last, like the fields above. */
+    GtkWidget *panel_vpn_icon;
 };
 
 struct _ExtrasMenuPluginClass
