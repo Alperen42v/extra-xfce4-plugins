@@ -24,13 +24,34 @@ SYSTEM_ICON_DIR = $(XFCE_DATADIR)/xfce4-caffeine-plugin/icons
 # so the compiled-in path never depends on how you installed.
 SYSTEM_LOCALEDIR = $(XFCE_DATADIR)/locale
 
-CFLAGS += -Wall -O2 -DCAFFEINE_SYSTEM_ICON_DIR='"$(SYSTEM_ICON_DIR)"' \
+# Compiler warnings are hidden by default (-w). `make W=1` turns them
+# back on (-Wall), e.g. when you want to check your own code.
+ifeq ($(W),1)
+  WARNFLAGS = -Wall
+else
+  WARNFLAGS = -w
+endif
+
+CFLAGS += $(WARNFLAGS) -O2 -DCAFFEINE_SYSTEM_ICON_DIR='"$(SYSTEM_ICON_DIR)"' \
           $(shell $(PKG_CONFIG) --cflags libxfce4panel-2.0 gtk+-3.0 gio-2.0 libxfconf-0)
 LIBS   += $(shell $(PKG_CONFIG) --libs libxfce4panel-2.0 gtk+-3.0 gio-2.0 libxfconf-0) -lm
 
 # Source layout: code lives in panel-plugin/, build artifacts go in build/
 SRCDIR   = panel-plugin
 BUILDDIR = build
+
+# Quiet build: one "[n/total] Compiling file" line per source instead of
+# the full compiler command. `make V=1` shows the full commands again.
+ifeq ($(V),1)
+  Q =
+else
+  Q = @
+endif
+
+# Progress bookkeeping (see progress-init below). One line is appended to
+# PROGRESS_FILE per compiled source, so the count also works with make -j.
+PROGRESS_FILE = $(BUILDDIR)/.progress
+TOTAL_FILE    = $(BUILDDIR)/.total
 
 # UID 0 means we're running as root (typically via sudo): install
 # system-wide instead of into $(HOME), so the plugin (and its default
@@ -74,16 +95,34 @@ HEADERS = $(SRCDIR)/caffeine.h $(SRCDIR)/caffeine-prefs.h $(SRCDIR)/caffeine-ico
 all: $(TARGET) $(MOFILES)
 
 $(TARGET): $(OBJ)
-	$(CC) -shared -o $@ $(OBJ) $(LIBS)
+	@echo "Linking $@"
+	$(Q)$(CC) -shared -o $@ $(OBJ) $(LIBS)
 
-$(BUILDDIR)/%.o: $(SRCDIR)/%.c $(HEADERS) | $(BUILDDIR)
-	$(CC) $(CFLAGS) -fPIC -c $< -o $@
+$(BUILDDIR)/%.o: $(SRCDIR)/%.c $(HEADERS) | $(BUILDDIR) progress-init
+	@echo x >> $(PROGRESS_FILE)
+	@n=$$(wc -l < $(PROGRESS_FILE)); t=$$(cat $(TOTAL_FILE)); \
+	  printf '[%s/%s] Compiling %s\n' "$$n" "$$t" "$<"
+	$(Q)$(CC) $(CFLAGS) -fPIC -c $< -o $@
 
 $(BUILDDIR)/%.mo: $(PODIR)/%.po | $(BUILDDIR)
-	msgfmt --check -o $@ $<
+	@echo "Translating $<"
+	$(Q)msgfmt --check -o $@ $<
 
 $(BUILDDIR):
-	mkdir -p $(BUILDDIR)
+	@mkdir -p $(BUILDDIR)
+
+# Runs once per make invocation, before the first source is compiled:
+# resets the counter and works out how many sources actually need
+# compiling, by asking a dry-run copy of this makefile (COUNTING=1 keeps
+# that copy from doing the same and recursing forever). Sources that are
+# up to date are not counted, so the total is what you will see scroll by.
+ifndef COUNTING
+progress-init: | $(BUILDDIR)
+	@: > $(PROGRESS_FILE)
+	@$(MAKE) --no-print-directory -n COUNTING=1 $(OBJ) 2>/dev/null | grep -c -e ' -c ' > $(TOTAL_FILE) || true
+else
+progress-init: ;
+endif
 
 install: all
 ifeq ($(UID),0)
@@ -164,4 +203,4 @@ update-po: pot
 		msgmerge --update --backup=none "$$po" $(PODIR)/$(GETTEXT_PACKAGE).pot; \
 	done
 
-.PHONY: all install install-default-icons install-translations uninstall clean pot update-po
+.PHONY: all install install-default-icons install-translations uninstall clean pot update-po progress-init

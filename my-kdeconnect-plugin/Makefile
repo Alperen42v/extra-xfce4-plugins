@@ -14,12 +14,33 @@ ifeq ($(XFCE_DATADIR),)
 XFCE_DATADIR := $(shell $(PKG_CONFIG) --variable=prefix libxfce4panel-2.0)/share
 endif
 
-CFLAGS += -Wall -Wextra -Wno-unused-parameter -O2 $(shell $(PKG_CONFIG) --cflags $(PKGS))
+# Compiler warnings are hidden by default (-w). `make W=1` turns them
+# back on (-Wall -Wextra), e.g. when you want to check your own code.
+ifeq ($(W),1)
+  WARNFLAGS = -Wall -Wextra -Wno-unused-parameter
+else
+  WARNFLAGS = -w
+endif
+
+CFLAGS += $(WARNFLAGS) -O2 $(shell $(PKG_CONFIG) --cflags $(PKGS))
 LIBS   += $(shell $(PKG_CONFIG) --libs $(PKGS))
 
 # Source layout: code lives in panel-plugin/, build artifacts go in build/
 SRCDIR   = panel-plugin
 BUILDDIR = build
+
+# Quiet build: one "[n/total] Compiling file" line per source instead of
+# the full compiler command. `make V=1` shows the full commands again.
+ifeq ($(V),1)
+  Q =
+else
+  Q = @
+endif
+
+# Progress bookkeeping (see progress-init below). One line is appended to
+# PROGRESS_FILE per compiled source, so the count also works with make -j.
+PROGRESS_FILE = $(BUILDDIR)/.progress
+TOTAL_FILE    = $(BUILDDIR)/.total
 
 # UID 0 means we're running as root (typically via sudo): install
 # system-wide instead of into $(HOME). See the warning in the install
@@ -69,24 +90,48 @@ endif
 all: $(TARGET) $(MOFILES)
 
 $(TARGET): $(OBJ)
-	$(CC) -shared -o $@ $(OBJ) $(LIBS)
+	@echo "Linking $@"
+	$(Q)$(CC) -shared -o $@ $(OBJ) $(LIBS)
 
-$(BUILDDIR)/%.o: $(SRCDIR)/%.c $(HEADERS) $(BUILDDIR)/.localedir | $(BUILDDIR) check-deps
-	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
+$(BUILDDIR)/%.o: $(SRCDIR)/%.c $(HEADERS) $(BUILDDIR)/.localedir | $(BUILDDIR) check-deps progress-init
+	@echo x >> $(PROGRESS_FILE)
+	@n=$$(wc -l < $(PROGRESS_FILE)); t=$$(cat $(TOTAL_FILE)); \
+	  printf '[%s/%s] Compiling %s\n' "$$n" "$$t" "$<"
+	$(Q)$(CC) $(CPPFLAGS) $(CFLAGS) -fPIC -c $< -o $@
 
 $(BUILDDIR):
-	mkdir -p $(BUILDDIR)
+	@mkdir -p $(BUILDDIR)
 
 # Rewritten only when the locale directory changes (e.g. built as a user,
 # installed with sudo), which then recompiles the objects with the right path.
+# (The counting dry-run below must not see this as always out of date, or it
+# would count every source, so there it is a plain, recipe-less target.)
+ifndef COUNTING
 $(BUILDDIR)/.localedir: FORCE | $(BUILDDIR)
 	@echo '$(GETTEXT_PACKAGE) $(LOCALEDIR)' | cmp -s - $@ || echo '$(GETTEXT_PACKAGE) $(LOCALEDIR)' > $@
+else
+$(BUILDDIR)/.localedir: ;
+endif
+
+# Runs once per make invocation, before the first source is compiled:
+# resets the counter and works out how many sources actually need
+# compiling, by asking a dry-run copy of this makefile (COUNTING=1 keeps
+# that copy from doing the same and recursing forever). Sources that are
+# up to date are not counted, so the total is what you will see scroll by.
+ifndef COUNTING
+progress-init: $(BUILDDIR)/.localedir | $(BUILDDIR)
+	@: > $(PROGRESS_FILE)
+	@$(MAKE) --no-print-directory -n COUNTING=1 $(OBJ) 2>/dev/null | grep -c -e ' -c ' > $(TOTAL_FILE) || true
+else
+progress-init: ;
+endif
 
 $(BUILDDIR)/locale/%/LC_MESSAGES/$(GETTEXT_PACKAGE).mo: $(PODIR)/%.po
 	@command -v msgfmt >/dev/null 2>&1 || { \
 		echo "ERROR: msgfmt not found. On Arch: sudo pacman -S --needed gettext"; exit 1; }
 	@mkdir -p $(dir $@)
-	msgfmt --check --statistics -o $@ $<
+	@echo "Translating $<"
+	$(Q)msgfmt --check --statistics -o $@ $<
 
 # Maintainers: extract the strings from the sources into the template ...
 pot:
@@ -146,6 +191,6 @@ uninstall:
 clean:
 	rm -rf $(BUILDDIR)
 
-.PHONY: all check-deps install uninstall clean pot update-po FORCE
+.PHONY: all check-deps install uninstall clean pot update-po progress-init FORCE
 
 FORCE:

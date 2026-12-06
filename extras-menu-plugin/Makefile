@@ -37,7 +37,15 @@ DESKTOP_DIR   = $(HOME)/.local/share/xfce4/panel/plugins
 endif
 PKGS = gtk+-3.0 libxfce4panel-2.0 libxfce4ui-2 libxfce4util-1.0 libxfconf-0 libpulse libpulse-mainloop-glib gio-2.0 x11 xrandr xext
 
-CFLAGS += -Wall -Wextra -O2 $(shell $(PKG_CONFIG) --cflags $(PKGS))
+# Compiler warnings are hidden by default (-w). `make W=1` turns them
+# back on (-Wall -Wextra), e.g. when you want to check your own code.
+ifeq ($(W),1)
+  WARNFLAGS = -Wall -Wextra
+else
+  WARNFLAGS = -w
+endif
+
+CFLAGS += $(WARNFLAGS) -O2 $(shell $(PKG_CONFIG) --cflags $(PKGS))
 LIBS = $(shell $(PKG_CONFIG) --libs $(PKGS))
 
 # Panel plugins are built as shared modules, loaded via GModule.
