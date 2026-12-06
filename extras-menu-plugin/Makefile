@@ -1,11 +1,40 @@
 PLUGIN_NAME = extras-menu
 
-# User-local install target -- no root/sudo required.
-PREFIX ?= $(HOME)/.local
-PLUGIN_LIBDIR = $(PREFIX)/lib/xfce4/panel/plugins
-DESKTOP_DIR = $(PREFIX)/share/xfce4/panel/plugins
-
 PKG_CONFIG = pkg-config
+
+# --- where `make install` puts the plugin -----------------------------------
+#
+#   make install            only for your own account: into ~/.local, no
+#                           root needed
+#   sudo make install       system-wide: into the panel's own plugin
+#                           folders, so every user on the machine sees it
+#   make install PREFIX=... (or PREFIX=... in the environment) puts it under
+#                           that prefix instead, whoever runs it
+#
+# Not every libxfce4panel-2.0.pc defines a "datadir" variable (only
+# "libdir" is guaranteed), so fall back to <prefix>/share when it's
+# missing instead of silently producing a rootless "/xfce4/..." path.
+XFCE_DATADIR := $(shell $(PKG_CONFIG) --variable=datadir libxfce4panel-2.0)
+ifeq ($(XFCE_DATADIR),)
+XFCE_DATADIR := $(shell $(PKG_CONFIG) --variable=prefix libxfce4panel-2.0)/share
+endif
+
+# 0 means we are root (typically through sudo).
+INSTALL_UID := $(shell id -u)
+
+ifneq ($(filter command line environment,$(origin PREFIX)),)
+INSTALL_MODE  = prefix
+PLUGIN_LIBDIR = $(PREFIX)/lib/xfce4/panel/plugins
+DESKTOP_DIR   = $(PREFIX)/share/xfce4/panel/plugins
+else ifeq ($(INSTALL_UID),0)
+INSTALL_MODE  = system
+PLUGIN_LIBDIR = $(shell $(PKG_CONFIG) --variable=libdir libxfce4panel-2.0)/xfce4/panel/plugins
+DESKTOP_DIR   = $(XFCE_DATADIR)/xfce4/panel/plugins
+else
+INSTALL_MODE  = user
+PLUGIN_LIBDIR = $(HOME)/.local/lib/xfce4/panel/plugins
+DESKTOP_DIR   = $(HOME)/.local/share/xfce4/panel/plugins
+endif
 PKGS = gtk+-3.0 libxfce4panel-2.0 libxfce4ui-2 libxfce4util-1.0 libxfconf-0 libpulse libpulse-mainloop-glib gio-2.0 x11 xrandr xext
 
 CFLAGS += -Wall -Wextra -O2 $(shell $(PKG_CONFIG) --cflags $(PKGS))
@@ -112,17 +141,52 @@ $(TARGET): $(OBJECTS)
 	$(Q)$(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBS)
 
 install: all
-	install -d $(PLUGIN_LIBDIR)
-	install -d $(DESKTOP_DIR)
-	install -m 755 $(TARGET) $(PLUGIN_LIBDIR)/lib$(PLUGIN_NAME).so
-	install -m 644 $(DESKTOP_FILE) $(DESKTOP_DIR)/$(DESKTOP_FILE)
+ifeq ($(INSTALL_MODE),system)
+	@echo "############################################################"
+	@echo "# Running as root: installing SYSTEM-WIDE."
+	@echo "#   Plugin:  $(DESTDIR)$(PLUGIN_LIBDIR)"
+	@echo "#   Desktop: $(DESTDIR)$(DESKTOP_DIR)"
+	@echo "# Every user on this machine can add the plugin to their"
+	@echo "# panel; upgrading or removing it later needs root again."
+	@echo "# For just your own account, run without sudo:  make install"
+	@echo "############################################################"
+endif
+	install -d $(DESTDIR)$(PLUGIN_LIBDIR)
+	install -d $(DESTDIR)$(DESKTOP_DIR)
+	install -m 755 $(TARGET) $(DESTDIR)$(PLUGIN_LIBDIR)/lib$(PLUGIN_NAME).so
+	install -m 644 $(DESKTOP_FILE) $(DESTDIR)$(DESKTOP_DIR)/$(DESKTOP_FILE)
+	@# Run through sudo, make may just have built in build/ as root; hand
+	@# the folder back, or a later plain `make` as you would fail on it.
+	@if [ -n "$(SUDO_UID)" ] && [ -d "$(BUILD_DIR)" ]; then \
+		chown -R "$(SUDO_UID):$(SUDO_GID)" "$(BUILD_DIR)"; \
+	fi
+	@# A copy installed for one account shadows the system-wide one for it.
+	@if [ "$(INSTALL_MODE)" = system ] && [ -n "$(SUDO_USER)" ]; then \
+		home=$$(getent passwd "$(SUDO_USER)" | cut -d: -f6); \
+		if [ -n "$$home" ] && [ -e "$$home/.local/lib/xfce4/panel/plugins/lib$(PLUGIN_NAME).so" ]; then \
+			echo ""; \
+			echo "NOTE: $(SUDO_USER) also has a per-user copy in"; \
+			echo "  $$home/.local/lib/xfce4/panel/plugins"; \
+			echo "which may be used instead of this one. Remove it by running"; \
+			echo "  make uninstall"; \
+			echo "once as $(SUDO_USER) (without sudo)."; \
+		fi; \
+	fi
 	@echo ""
+ifeq ($(INSTALL_MODE),system)
+	@echo "Installed. Each user restarts their own panel to pick it up"
+	@echo "(run as that user, not as root):"
+else
 	@echo "Installed. Restart the panel to pick it up:"
+endif
 	@echo "  xfce4-panel -r"
 
+# Removes the copy that `make install` would have put in the same place:
+# plain `make uninstall` the per-user one, `sudo make uninstall` the
+# system-wide one.
 uninstall:
-	rm -f $(PLUGIN_LIBDIR)/lib$(PLUGIN_NAME).so
-	rm -f $(DESKTOP_DIR)/$(DESKTOP_FILE)
+	rm -f $(DESTDIR)$(PLUGIN_LIBDIR)/lib$(PLUGIN_NAME).so
+	rm -f $(DESTDIR)$(DESKTOP_DIR)/$(DESKTOP_FILE)
 
 clean:
 	rm -rf $(BUILD_DIR)
