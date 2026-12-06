@@ -28,8 +28,12 @@ G_BEGIN_DECLS
  * Only one VPN is kept on at a time: connecting one disconnects the one
  * that was on.
  *
- * Under the saved VPNs the list has an "Add VPN..." row, which opens
- * nm-connection-editor to create or import one. A right-click on a VPN row
+ * Under the saved VPNs the list has the VPN providers' own apps that are
+ * installed ("Open Proton VPN", "Open Mullvad VPN", NordVPN, ExpressVPN, ...;
+ * see vpn-apps.h): a click opens the provider's graphical app, or, if only
+ * its command-line tool is installed, a terminal that shows its help. Below
+ * them is an "Add VPN..." row, which opens nm-connection-editor to create or
+ * import a connection. A right-click on a VPN row
  * opens its menu: connect or disconnect just that one, set (or clear) it as
  * the default (marked with a star; remembered in
  * ~/.config/xfce4/panel/extras-menu-vpn.conf), a details dialog (type,

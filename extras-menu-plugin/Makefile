@@ -66,6 +66,10 @@ SOURCES = $(SRC_DIR)/extras-menu.c $(SRC_DIR)/popover.c $(SRC_DIR)/audio.c $(SRC
 # Every pill module lives in pills/; new ones are picked up automatically.
 SOURCES += $(wildcard $(SRC_DIR)/pills/*.c)
 
+# The VPN module is a folder of its own, like network/ and bluetooth/;
+# its files are picked up automatically too.
+SOURCES += $(wildcard $(SRC_DIR)/vpn/*.c)
+
 OBJECTS = $(SOURCES:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 
 TARGET = $(BUILD_DIR)/lib$(PLUGIN_NAME).so

@@ -237,7 +237,7 @@ extras_menu_dropdown_style_attach(ExtrasMenuPlugin *plugin)
         return;
 
     /* The VPN list's revealer comes from the content itself, not from the
-     * plugin struct: this runs before the VPN module (pills/vpn.c) has
+     * plugin struct: this runs before the VPN module (vpn/vpn.c) has
      * been created, and that module doesn't hand it out anyway. Stays
      * NULL if the dropdown has no VPN pill. */
     GtkWidget *vpn_revealer = NULL;

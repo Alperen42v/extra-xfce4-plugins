@@ -8,7 +8,7 @@ G_BEGIN_DECLS
 /*
  * Thin wrapper around the `brightnessctl` CLI tool. We shell out to it
  * (via GSubprocess, fully async) rather than writing to
- * /sys/class/backlight/*\/brightness directly, since that file is
+ * /sys/class/backlight/<device>/brightness directly, since that file is
  * root-owned by default -- brightnessctl ships its own udev rule that
  * grants write access to the `video` group instead, which is the
  * standard, non-root way to do this on Arch (and most distros).

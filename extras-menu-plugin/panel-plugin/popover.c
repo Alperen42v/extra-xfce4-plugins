@@ -1,6 +1,6 @@
 #include "popover.h"
 #include "pills/caffeine.h"
-#include "pills/vpn.h"
+#include "vpn/vpn.h"
 #include "preferences/pill-layout-config.h"
 #include "preferences/slider-layout-config.h"
 #include "microphone.h"
@@ -1025,7 +1025,7 @@ extras_menu_popover_content_new(GtkWidget **battery_label, GtkWidget **battery_i
     if (bluetooth_expand_chevron != NULL)
         *bluetooth_expand_chevron = bluetooth_chevron;
 
-    /* VPN: a split pill like Bluetooth's. pills/vpn.c wires it up. Its
+    /* VPN: a split pill like Bluetooth's. vpn/vpn.c wires it up. Its
      * label always says "VPN", like the Wi-Fi pill always says "Wi-Fi"
      * whatever network it is on: a VPN's name can be as long as the user
      * likes, and a label asks for the width of its whole text, so showing
@@ -1134,7 +1134,7 @@ extras_menu_popover_content_new(GtkWidget **battery_label, GtkWidget **battery_i
 
     /* The VPN list, under the other two. Like them it is opened by the
      * chevron on its own pill, and only one of the three is open at a
-     * time (pills/vpn.c sees to that for its own). */
+     * time (vpn/vpn.c sees to that for its own). */
     GtkWidget *vpn_reveal = extras_menu_make_list_revealer(&vpn_parts->list_box);
     vpn_parts->revealer = vpn_reveal;
     gtk_box_pack_start(GTK_BOX(root), vpn_reveal, FALSE, FALSE, 0);

@@ -141,7 +141,7 @@ gboolean extras_menu_popover_get_microphone(GtkWidget *content,
                                              GtkWidget **icon);
 
 /* Hands back the widgets of the VPN pill and of the list under the pill
- * grid that it opens, for pills/vpn.c to wire up: the pill itself (the
+ * grid that it opens, for vpn/vpn.c to wire up: the pill itself (the
  * container that carries the pill's id), its main GtkToggleButton, the
  * label inside it, the chevron GtkButton and the chevron's GtkImage, the
  * GtkStack holding the icon (child "icon") and a GtkSpinner (child
